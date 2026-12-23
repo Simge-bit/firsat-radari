@@ -117,7 +117,7 @@ function suppliersOf(row) {
 // Tek bir pazar için değerlendirme cümleleri.
 const RESTRICTION_KINDS = { yasak: "İthalat yasağı", kosullu_yasak: "Koşullu ithalat yasağı", lisans: "İzne bağlı ithalat", kota: "Kota" };
 
-// İthalatın beş yıllık seyri, tek cümle. Kilitli raporda yalnızca bu cümle gösterilir.
+// İthalatın beş yıllık seyri, tek cümle.
 function trendLine(row) {
   const points = row.series.filter(([, value]) => value);
   if (points.length < 2) return "";
@@ -394,9 +394,9 @@ function buildDocument(report) {
   </section>`;
 }
 
-// Belgeyi kurar ve yazdırma penceresini açar. Kilitli raporda belge kurulmaz.
+// Belgeyi kurar ve yazdırma penceresini açar.
 function prepareDocument() {
-  if (!isOpen()) return false;
+  if (!current) return false;
   $("print-doc").innerHTML = buildDocument(current);
   document.body.classList.add("has-doc");
   return true;

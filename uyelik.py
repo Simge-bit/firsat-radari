@@ -1,4 +1,7 @@
-"""Üyeler, satın almalar ve e-postayla giriş.
+"""Üyeler ve e-postayla giriş.
+
+Site ücretsizdir. Ücretli dönemden kalan sütun ve tablolar (pro_bitis, raporlar, abonelik, satin_almalar, siparisler, bekleme) eski kayıtlar
+silinmesin diye durur; bekleme dışında hiçbiri okunmaz.
 
 Hesap bir e-posta adresidir; şifre yoktur. Giriş için adrese tek kullanımlık bir bağlantı gönderilir.
 Veriler TURSO_URL ve TURSO_TOKEN verilmişse Turso'daki kalıcı veritabanında, verilmemişse yerel SQLite dosyasında durur
@@ -147,14 +150,6 @@ def normalize(email):
     return email if len(email) <= 254 and EMAIL.fullmatch(email) else None
 
 
-def grants(email):
-    """Üyenin hakları: {"email", "pro", "pro_until", "reports"}. Üye yoksa boş haklar."""
-    with _db() as db:
-        row = db.execute("SELECT pro_bitis, raporlar FROM uyeler WHERE eposta = ?", (email,)).fetchone()
-    until, reports = (row[0], json.loads(row[1])) if row else (0, [])
-    return {"email": email, "pro": until > time.time(), "pro_until": until if until > time.time() else 0, "reports": reports}
-
-
 def _hash(password, salt=None):
     """Şifrenin saklanan hali: "tuz$özet". Şifrenin kendisi hiçbir yerde tutulmaz."""
     salt = salt or secrets.token_hex(16)
@@ -172,8 +167,8 @@ def profile(email):
 def register(email, name, company, password):
     """Yeni üye açar: "tamam". Adres kayıtlıysa "var" döner ve hiçbir şey değişmez.
 
-    Şifresiz kayıt (yalnızca paket almış üye) da "var" sayılır: adresin sahibi olduğunu e-postadaki bağlantıyla
-    kanıtlayıp şifresini hesabından belirler. Aksi halde başkası o adrese şifre koyup paketi ele geçirebilirdi.
+    Şifresiz kayıt (ücretli dönemden kalan üye) da "var" sayılır: adresin sahibi olduğunu e-postadaki bağlantıyla
+    kanıtlayıp şifresini hesabından belirler. Aksi halde başkası o adrese şifre koyup hesabı ele geçirebilirdi.
     """
     with _db() as db:
         added = db.execute("INSERT OR IGNORE INTO uyeler (eposta, kayit, ad, firma, sifre) VALUES (?, ?, ?, ?, ?)",
@@ -204,103 +199,15 @@ def update_profile(email, name=None, company=None, password=None):
             db.execute("UPDATE uyeler SET sifre = ? WHERE eposta = ?", (_hash(password), email))
 
 
-def record_purchase(email, kind, hs6, amount, provider, reference=None):
-    """Satın almayı kaydeder ve hakkı üyeye yazar. kind: "single" | "pro" (aylık) | "yearly"."""
-    now = time.time()
-    with _db() as db:
-        db.execute("INSERT OR IGNORE INTO uyeler (eposta, kayit) VALUES (?, ?)", (email, now))
-        until, reports = db.execute("SELECT pro_bitis, raporlar FROM uyeler WHERE eposta = ?", (email,)).fetchone()
-        reports = json.loads(reports)
-        if kind == "single":
-            reports = sorted(set(reports) | {hs6})
-        else:
-            # Süresi dolmamış üyelik varsa yeni dönem onun bitişine eklenir.
-            until = max(until, now) + (366 if kind == "yearly" else 31) * 86400
-        db.execute("UPDATE uyeler SET pro_bitis = ?, raporlar = ? WHERE eposta = ?", (until, json.dumps(reports), email))
-        db.execute("INSERT INTO satin_almalar (eposta, tur, urun, tutar, zaman, saglayici, referans) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                   (email, kind, hs6, amount, now, provider, reference))
-    return grants(email)
-
-
-def open_order(email, kind, hs6, amount):
-    """Ödeme bekleyen bir sipariş açar ve numarasını döner. Hak, ödeme onaylanınca close_order ile yazılır."""
-    order_id = secrets.token_hex(12)
-    with _db() as db:
-        db.execute("INSERT INTO siparisler (id, eposta, tur, urun, tutar, zaman) VALUES (?, ?, ?, ?, ?, ?)", (order_id, email, kind, hs6, amount, time.time()))
-    return order_id
-
-
-def tag_order(order_id, token):
-    """Ödeme kuruluşunun siparişe verdiği belirteci kaydeder; dönüşte sipariş bu belirteçle bulunur."""
-    with _db() as db:
-        db.execute("UPDATE siparisler SET belirtec = ? WHERE id = ?", (token, order_id))
-
-
-def find_order(token):
-    """Belirtece ait sipariş: {"id", "email", "kind", "hs6", "amount", "paid"}; yoksa None."""
-    with _db() as db:
-        row = db.execute("SELECT id, eposta, tur, urun, tutar, odendi FROM siparisler WHERE belirtec = ?", (token or "",)).fetchone()
-    return dict(zip(("id", "email", "kind", "hs6", "amount", "paid"), row)) if row else None
-
-
-def close_order(order_id, provider, reference):
-    """Ödenmiş siparişin hakkını yazar. Aynı sipariş ikinci kez gelirse hak yeniden yazılmaz ve False döner."""
-    with _db() as db:
-        claimed = db.execute("UPDATE siparisler SET odendi = 1 WHERE id = ? AND odendi = 0", (order_id,)).rowcount
-        row = db.execute("SELECT eposta, tur, urun, tutar FROM siparisler WHERE id = ?", (order_id,)).fetchone()
-    if not claimed:
-        return False
-    record_purchase(row[0], row[1], row[2] if row[1] == "single" else None, row[3], provider, reference)
-    return True
-
-
-def subscription(email):
-    """Üyenin aylık aboneliği: {"ref", "durum": "aktif" | "iptal" | "bitti" | "", "bakildi", "pro_bitis"}."""
-    with _db() as db:
-        row = db.execute("SELECT abonelik, abonelik_durum, abonelik_bakildi, pro_bitis FROM uyeler WHERE eposta = ?", (email,)).fetchone()
-    return {"ref": (row[0] or "") if row else "", "durum": (row[1] or "") if row else "", "bakildi": (row[2] or 0) if row else 0, "pro_bitis": row[3] if row else 0}
-
-
-def set_subscription(email, reference, state="aktif"):
-    with _db() as db:
-        db.execute("UPDATE uyeler SET abonelik = ?, abonelik_durum = ?, abonelik_bakildi = ? WHERE eposta = ?", (reference, state, time.time(), email))
-
-
-def renew(email, until, period=None, amount=0):
-    """Aboneliğin ödenmiş döneminin bitişini üyeye yazar. Yeni bir dönem ödendiyse satın alma kaydı da düşer."""
-    with _db() as db:
-        before = db.execute("SELECT pro_bitis FROM uyeler WHERE eposta = ?", (email,)).fetchone()[0]
-        db.execute("UPDATE uyeler SET pro_bitis = ?, abonelik_bakildi = ? WHERE eposta = ?", (max(before, until), time.time(), email))
-        if period and until > before + 86400 and not db.execute("SELECT 1 FROM satin_almalar WHERE referans = ?", (period,)).fetchone():
-            db.execute("INSERT INTO satin_almalar (eposta, tur, urun, tutar, zaman, saglayici, referans) VALUES (?, 'pro', NULL, ?, ?, 'iyzico', ?)",
-                       (email, amount, time.time(), period))
-
-
-def join_waitlist(email, kind):
-    """Ücretli paketler açıldığında haber verilecekler listesine ekler; aynı kişi aynı paket için bir kez yazılır."""
-    with _db() as db:
-        db.execute("INSERT OR IGNORE INTO bekleme (eposta, tur, zaman) VALUES (?, ?, ?)", (email, kind, time.time()))
-
-
 def overview():
-    """Yönetim paneli için tüm üyeler ve satın almalar, en yeniden eskiye."""
+    """Yönetim paneli için üyeler ve ücretli dönemde haber listesine yazılanlar, en yeniden eskiye."""
     with _db() as db:
-        members = list(db.execute("SELECT eposta, ad, firma, kayit, pro_bitis, raporlar, sifre IS NOT NULL, abonelik_durum FROM uyeler ORDER BY kayit DESC LIMIT 1000"))
-        purchases = list(db.execute("SELECT eposta, tur, urun, tutar, zaman, saglayici FROM satin_almalar ORDER BY zaman DESC LIMIT 1000"))
-        waiting = list(db.execute("SELECT eposta, tur, zaman FROM bekleme ORDER BY zaman DESC LIMIT 1000"))
-    now = time.time()
+        members = list(db.execute("SELECT eposta, ad, firma, kayit, sifre IS NOT NULL FROM uyeler ORDER BY kayit DESC LIMIT 1000"))
+        waiting = list(db.execute("SELECT eposta, zaman FROM bekleme ORDER BY zaman DESC LIMIT 1000"))
     return {
-        "uyeler": [{"eposta": row[0], "ad": row[1] or "", "firma": row[2] or "", "kayit": row[3], "pro_bitis": row[4] if row[4] > now else 0,
-                    "raporlar": json.loads(row[5]), "sifre_var": bool(row[6]), "abonelik": row[7] or ""} for row in members],
-        "satin_almalar": [dict(zip(("eposta", "tur", "urun", "tutar", "zaman", "saglayici"), row)) for row in purchases],
-        "bekleme": [dict(zip(("eposta", "tur", "zaman"), row)) for row in waiting],
+        "uyeler": [{"eposta": row[0], "ad": row[1] or "", "firma": row[2] or "", "kayit": row[3], "sifre_var": bool(row[4])} for row in members],
+        "bekleme": [dict(zip(("eposta", "zaman"), row)) for row in waiting],
     }
-
-
-def end_pro(email):
-    """Üyenin Pro süresini hemen bitirir; açtığı tek raporlar durur."""
-    with _db() as db:
-        db.execute("UPDATE uyeler SET pro_bitis = 0 WHERE eposta = ?", (email,))
 
 
 def delete_member(email):
@@ -308,13 +215,6 @@ def delete_member(email):
     with _db() as db:
         db.execute("DELETE FROM uyeler WHERE eposta = ?", (email,))
         db.execute("DELETE FROM giris_kodlari WHERE eposta = ?", (email,))
-
-
-def clear_demo(email):
-    """Gösterim ödemesiyle açılan hakları siler (yalnızca gösterim modunda çağrılır)."""
-    with _db() as db:
-        db.execute("UPDATE uyeler SET pro_bitis = 0, raporlar = '[]' WHERE eposta = ?", (email,))
-        db.execute("DELETE FROM satin_almalar WHERE eposta = ? AND saglayici = 'demo'", (email,))
 
 
 def login_code(email):

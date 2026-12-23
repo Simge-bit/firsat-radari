@@ -34,9 +34,6 @@
   .adm-acts button { height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line); background: none; font-size: 12.5px; }
   .adm-acts button:hover { background: var(--panel-2); }
   .adm-acts .danger { color: var(--stop); }
-  .adm-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 12px; }
-  .adm-add .co-field { margin: 0; flex: 1; min-width: 220px; }
-  .adm-add .go { height: 42px; padding: 0 18px; border-radius: 7px; }
   .adm-empty { color: var(--muted); padding: 18px 14px; }
   .scroll-x { overflow-x: auto; }
   @media (max-width: 800px) { .adm-cards { grid-template-columns: 1fr 1fr; } }
@@ -60,18 +57,12 @@
     <div class="adm-state" id="state"></div>
 
     <h2>Üyeler</h2>
-    <form class="adm-add" id="grant">
-      <label class="co-field" for="g-email">Bir e-posta adresine paket tanımla<input id="g-email" type="email" placeholder="ornek@firma.com" required></label>
-      <button class="go" data-islem="pro-ay">1 ay Pro ver</button>
-      <button class="go" data-islem="pro-yil">1 yıl Pro ver</button>
-    </form>
     <p class="co-error" id="panel-error" role="alert" hidden></p>
-    <div class="scroll-x"><table class="adm-table"><thead><tr><th>Üye</th><th>Kayıt</th><th>Paket</th><th>İşlem</th></tr></thead><tbody id="members"></tbody></table></div>
+    <div class="scroll-x"><table class="adm-table"><thead><tr><th>Üye</th><th>Kayıt</th><th>İşlem</th></tr></thead><tbody id="members"></tbody></table></div>
 
-    <h2>Satın almalar</h2>
-    <div class="scroll-x"><table class="adm-table"><thead><tr><th>Tarih</th><th>Üye</th><th>Paket</th><th>Tutar</th><th>Kaynak</th></tr></thead><tbody id="purchases"></tbody></table></div>
-    <h2>Haber bekleyenler</h2>
-    <div class="scroll-x"><table class="adm-table"><thead><tr><th>Tarih</th><th>E-posta</th><th>İlgilendiği paket</th></tr></thead><tbody id="waiting"></tbody></table></div>
+    <h2>Paket duyurusu bekleyenler</h2>
+    <p class="muted">Bu kişiler ücretli paketler açılınca haber istemişti. Site ücretsiz olduğu için liste artık yeni kayıt almıyor.</p>
+    <div class="scroll-x"><table class="adm-table"><thead><tr><th>Tarih</th><th>E-posta</th></tr></thead><tbody id="waiting"></tbody></table></div>
     <p class="muted" style="margin:24px 0 48px">Listeler en yeni 1.000 kaydı gösterir.</p>
   </section>
 </div>

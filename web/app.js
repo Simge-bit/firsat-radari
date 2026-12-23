@@ -7,13 +7,7 @@ const REASONS = {
   H: "Türkiye'nin payını artırabileceği alan geniş", F: "pazar tek bir tedarikçiye bağlı değil",
 };
 const VISIBLE_ROWS = 20;
-const LOCKED_ROWS = 9;                    // kilitli önizlemede gösterilen boş satır sayısı
-const PRICES = { single: 490, pro: 999, yearly: 9000 };   // TL; tek rapor tek seferlik, Pro aylık, Pro yıllık (tek ödeme)
-PRICES.perMonth = PRICES.yearly / 12;                    // yıllık planın aylık karşılığı
-// Ücretli paketler henüz satışta değilse düğmeler satın alma yerine haber listesini açar.
-const SOON = document.body.dataset.odeme === "yakinda";
 const TITLE = document.title;
-const LOCK_ICON = '<svg class="lock-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="9" width="12" height="8" rx="2"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/></svg>';
 
 const $ = (id) => document.getElementById(id);
 const esc = (text) => String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -69,48 +63,26 @@ function whyText(row) {
   return text.charAt(0).toLocaleUpperCase("tr-TR") + text.slice(1) + ".";
 }
 
-/* ---------- Erişim (demo) ---------- */
+/* ---------- Oturum ---------- */
 
-// Haklar sunucunun imzaladığı bir belirteçte durur; tarayıcı yalnızca saklar ve her rapor isteğiyle geri gönderir.
-// Kilitli raporun verisi tarayıcıya hiç gelmez. Ödeme şimdilik gösterimdir: belirteç para alınmadan verilir.
-const access = { email: "", pro: false, pro_until: 0, reports: [], token: "", ad: "", firma: "", sifre_var: false, abonelik: "" };
+// Oturum sunucunun imzaladığı bir belirteçte durur; tarayıcı yalnızca saklar. Raporlar herkese açıktır, PDF indirmek üyelik ister.
+const SIGNED_OUT = { email: "", token: "", ad: "", firma: "", sifre_var: false };
+const access = { ...SIGNED_OUT };
+const adopt = (session) => Object.keys(SIGNED_OUT).forEach((key) => { access[key] = session[key] ?? SIGNED_OUT[key]; });
 try {
-  Object.assign(access, JSON.parse(localStorage.getItem("fr-erisim")) || {});
-} catch (error) { /* depolama kapalıysa ücretsiz planla devam */ }
-if (!access.token) Object.assign(access, { email: "", pro: false, pro_until: 0, reports: [], ad: "", firma: "", sifre_var: false, abonelik: "" });   // belirteçsiz eski kayıt geçersizdir
+  adopt(JSON.parse(localStorage.getItem("fr-erisim")) || {});
+} catch (error) { /* depolama kapalıysa oturumsuz devam */ }
+if (!access.token) adopt(SIGNED_OUT);          // belirteçsiz eski kayıt geçersizdir
 
 function saveAccess() {
   try { localStorage.setItem("fr-erisim", JSON.stringify(access)); } catch (error) { /* yalnızca bu oturumda geçerli olur */ }
-  renderPlan();
+  renderAccount();
 }
 
-const isOpen = () => Boolean(current) && !current.kilitli;      // ekrandaki rapor tam mı (sunucunun kararı)
-
-function renderPlan() {
+function renderAccount() {
   $("account").textContent = access.ad || access.email || "Giriş yap";
   $("account").title = access.email ? "Hesabım" : "";
-  $("plan").textContent = access.pro ? "Pro" : "Ücretsiz plan";
-  $("plan").classList.toggle("pro", access.pro);
-  const buyPro = $("buy-pro");
-  buyPro.textContent = access.pro ? "Aktif plan" : SOON ? "Yakında, haber ver" : "Satın al";
-  buyPro.disabled = access.pro;
-  document.querySelectorAll("[data-price]").forEach((node) => { node.textContent = num(PRICES[node.dataset.price], 0); });
-  renderBilling();
-}
-
-// Pro kartındaki ödeme dönemi: yıllık (varsayılan) ya da aylık.
-let billing = "yearly";
-
-function renderBilling() {
-  const yearly = billing === "yearly";
-  document.querySelectorAll("[data-billing]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.billing === billing)));
-  $("pro-price").textContent = num(yearly ? PRICES.perMonth : PRICES.pro, 0);
-  $("pro-note").textContent = yearly
-    ? `Yılda bir kez ${num(PRICES.yearly, 0)} TL ödenir. Aylık plana göre ${num(PRICES.pro * 12 - PRICES.yearly, 0)} TL daha ucuzdur. Yıllık ödeme iade edilmez.`
-    : `Her ay yenilenir. Yıllık planda aylık ücret ${num(PRICES.perMonth, 0)} TL'ye düşer.`;
-  $("pro-cancel").textContent = yearly ? "Bir yıl boyunca sabit fiyat" : "İstediğin zaman iptal edebilirsin";
-  $("bill-save").textContent = "%" + Math.round((1 - PRICES.yearly / (PRICES.pro * 12)) * 100) + " indirim";
-  $("buy-pro").dataset.buy = billing;
+  $("plan").hidden = Boolean(access.email);
 }
 
 /* ---------- Rapor ---------- */
@@ -181,35 +153,13 @@ function entryParts(row) {
 const DETAIL_TABS = [["ozet", "Özet"], ["rakip", "Rakipler"], ["giris", "Pazara giriş"]];
 let detailTab = "ozet";
 
-// Ücretsiz planda ülke detayı kapalıdır: başlık ve tek cümlelik özet görünür, gerisi kilitlidir.
-const LOCKED_DETAIL = ["Beş yıllık ithalat grafiği ve eğilim", "Rakipler, payları ve birim fiyatları", "Gümrük vergisi ve Türkiye'ye tanınan oran",
-  "Ticaret Müşavirliği, fuarlar ve şartlar", "Altı ölçünün her birinden aldığı puan"];
-
 function insightItems(row) {
   const lines = marketInsights(row);
   return lines.map((line) => `<li class="${lines.warnings.has(line) ? "warn" : ""}">${esc(line)}</li>`).join("");
 }
 
-function renderLockedDetail(row) {
-  $("detail").innerHTML = `
-    <div class="d-head">
-      <div class="name">${esc(nameOf(row))}<small>${row.rank}. sıra · ${esc(million(row.imports))} pazar · ${growthCell(row.G_raw)}</small></div>
-      <div class="big">${num(row.score, 0)}<small>Skor</small></div>
-    </div>
-    <div class="d-sec"><h3>Değerlendirme</h3><ul class="notes"><li>${esc(trendLine(row))}</li></ul></div>
-    <div class="d-sec d-locked">
-      <div class="big-lock">${LOCK_ICON.replace(' class="lock-ico"', "")}</div>
-      <h3>Bu pazarın detayı tam raporda</h3>
-      <ul>${LOCKED_DETAIL.map((item) => `<li>${item}</li>`).join("")}</ul>
-      ${SOON ? '<button type="button" class="go wide" data-buy="single">Ücretsiz üye ol, tam raporu aç</button>'
-        : `<button type="button" class="go wide" data-buy="single">Bu raporu aç · ${num(PRICES.single, 0)} TL</button>
-      <button type="button" class="ghost wide" data-buy="yearly">Pro'ya geç · ayda ${num(PRICES.perMonth, 0)} TL'den</button>`}
-    </div>`;
-}
-
 function renderDetail() {
   const row = current.rows.find((item) => item.code === selected);
-  if (!isOpen()) return renderLockedDetail(row);
   const suppliers = suppliersOf(row);
   const factors = Object.keys(FACTORS).filter((key) => key in row.z)
     .map((key) => hbar(FACTORS[key], row.z[key], num(row.z[key] * 100, 0), "factor")).join("");
@@ -252,33 +202,7 @@ const rowHtml = (row) => `
       <td>${row.blocked ? '<span class="score">–</span>' : scoreCell(row.score)}</td><td>${esc(num(row.imports / 1e6))}</td><td>${growthCell(row.G_raw)}</td>
       <td class="col-share">${esc(pct(row.tr_share))}</td><td class="col-conf">${confidenceLabel(row.kappa)}</td></tr>`;
 
-// Kilitli önizleme: yalnızca birinci pazar gerçek veriyle, kalanı içi boş satırlarla çizilir.
-function renderLockedTable() {
-  const hidden = current.pazar_sayisi - 1;
-  const mask = (width) => `<span class="mask" style="width:${width}px"></span>`;
-  const blanks = Array.from({ length: Math.min(LOCKED_ROWS, hidden) }, (_, index) => `
-    <tr class="locked" aria-hidden="true"><td>${index + 2}</td><td>${mask(84 + (index * 37) % 72)}</td><td>${mask(78)}</td>
-      <td>${mask(46)}</td><td>${mask(54)}</td><td class="col-share">${mask(44)}</td><td class="col-conf">${mask(46)}</td></tr>`).join("");
-  const head = COLUMNS.map((column) => `<th class="${column.cls || ""}">${column.label}</th>`).join("");
-  $("markets").innerHTML = `<div class="locked-wrap"><div class="scroll"><table class="grid">
-      <thead><tr><th>#</th><th>Ülke</th>${head}<th class="col-conf">Veri güveni</th></tr></thead>
-      <tbody>${rowHtml(current.rows[0])}${blanks}</tbody></table></div>
-    ${hidden > 0 ? `<div class="paywall"><div class="paywall-card">
-      <div class="big-lock">${LOCK_ICON.replace(' class="lock-ico"', "")}</div>
-      <h3>${hidden} pazar daha var</h3>
-      <p>${SOON ? "Lansmana özel olarak üyeler günde 1 ürünün tam raporunu ücretsiz açabilir ve PDF olarak indirebilir. Hesap açmak ücretsizdir ve kart bilgisi istenmez."
-        : "Ücretsiz planda her raporun en iyi pazarını ve skorunu görebilirsin. Bütün sıralamayı, ülke detaylarını ve PDF belgesini görmek için raporu açman gerekir."}</p>
-      <div class="paywall-btns">
-        ${SOON ? '<button type="button" class="go" data-buy="single">Ücretsiz üye ol</button>'
-          : `<button type="button" class="go" data-buy="single">Bu raporu aç · ${num(PRICES.single, 0)} TL</button>
-        <button type="button" class="ghost" data-buy="yearly">Pro'ya geç · ayda ${num(PRICES.perMonth, 0)} TL'den</button>`}
-      </div>
-      <a class="compare" href="/paketler" data-route>Paketleri karşılaştır</a>
-    </div></div>` : ""}</div>`;
-}
-
 function renderTable() {
-  if (!isOpen()) return renderLockedTable();
   const rows = [...current.rows].sort((a, b) => sort.dir * (a[sort.key] - b[sort.key]));
   const visible = showAll ? rows : rows.slice(0, VISIBLE_ROWS);
   const head = COLUMNS.map((column) => {
@@ -292,7 +216,6 @@ function renderTable() {
 }
 
 function select(code, fromKeyboard = false) {
-  if (!isOpen() && code !== current.rows[0].code) return openCheckout("single");
   selected = code;
   renderTable();
   renderDetail();
@@ -314,38 +237,27 @@ function renderReport(report) {
   selected = rows[0].code;
 
   const labels = path ? productLabels(path) : { title: report.product || dotted(report.hs6), sub: "" };
-  const open = !report.kilitli, count = report.pazar_sayisi || rows.length;
-  // Kilitli raporda diğer pazarların verisi gelmez; toplamları sunucu hesaplar.
+  const count = rows.length;
   // Toplamlar yalnızca aday pazarları sayar: ticaretin durduğu ülkeler listede görünür ama toplama girmez.
   const tradable = rows.filter((row) => !row.blocked);
-  const total = report.ozet ? report.ozet.toplam : tradable.reduce((sum, row) => sum + row.imports, 0);
-  const fromTurkiye = report.ozet ? report.ozet.turkiye : tradable.reduce((sum, row) => sum + row.imports * row.tr_share, 0);
-  const candidates = report.ozet ? report.ozet.aday || count : tradable.length;
+  const total = tradable.reduce((sum, row) => sum + row.imports, 0);
+  const fromTurkiye = tradable.reduce((sum, row) => sum + row.imports * row.tr_share, 0);
+  const candidates = tradable.length;
   const biggest = tradable.reduce((a, b) => (b.imports > a.imports ? b : a));
   const fastest = tradable.reduce((a, b) => (b.G > a.G ? b : a));
   const group = report.growth_basis ? report.growth_basis.slice(0, 2) + "." + report.growth_basis.slice(2) : "";
-  const lockedPick = (index) => `
-    <button type="button" class="panel pick is-locked" data-buy="single">
-      <span class="pick-top"><span class="order">${index + 1}</span><span class="country">${index + 1}. pazar</span></span>
-      <span class="locked-line">${LOCK_ICON}Tam raporda</span></button>`;
-  const lockedKpi = (label) => `<div class="is-locked"><span>${label}</span><b>${LOCK_ICON}Tam raporda</b><small>&nbsp;</small></div>`;
-  const picks = Array.from({ length: Math.min(3, count) }, (_, index) => rows[index]).map((row, index) => (!open && index > 0 ? lockedPick(index) : `
+  const picks = Array.from({ length: Math.min(3, count) }, (_, index) => rows[index]).map((row, index) => `
     <button type="button" class="panel pick${index === 0 ? " selected" : ""}" data-code="${row.code}">
       <span class="pick-top"><span class="order">${index + 1}</span><span class="country">${esc(nameOf(row))}</span>
         <span class="big">${num(row.score, 0)}<small>skor</small></span></span>
       <p class="why">${esc(whyText(row))}</p>
       <dl><dt>Pazar</dt><dd>${esc(million(row.imports))}</dd>
         <dt>Büyüme</dt><dd>${growthCell(row.G_raw)}</dd>
-        <dt>Türkiye payı</dt><dd>${esc(pct(row.tr_share))}</dd></dl></button>`)).join("");
+        <dt>Türkiye payı</dt><dd>${esc(pct(row.tr_share))}</dd></dl></button>`).join("");
 
-  // Ücretsiz planda yalnızca ülke adı içermeyen içgörü gösterilir; kalanı kilitli pazarları ele verir.
-  const insights = open ? summaryInsights(report) : [];
-  const insightPanel = open ? `<section class="panel insights">
+  const insightPanel = `<section class="panel insights">
       <div class="panel-head"><b>Öne çıkanlar</b><span class="count">Veriden hesaplanan değerlendirme</span></div>
-      <div class="insight-grid">${insights.map((item) => `<div><h3>${item.title}</h3><p>${esc(item.text)}</p></div>`).join("")}</div>
-    </section>` : `<section class="panel insights">
-      <div class="panel-head"><b>Öne çıkanlar</b><span class="count">Veriden hesaplanan değerlendirme</span></div>
-      <div class="insight-grid"><button type="button" class="insight-lock" data-buy="single">${LOCK_ICON}Pazarın büyüklüğü, Türkiye'nin konumu, rakipler ve fiyatlarla ilgili 8 değerlendirme tam raporda yer alıyor</button></div>
+      <div class="insight-grid">${summaryInsights(report).map((item) => `<div><h3>${item.title}</h3><p>${esc(item.text)}</p></div>`).join("")}</div>
     </section>`;
 
   document.title = shorten(labels.title, 50) + " · İhraçbul";
@@ -358,29 +270,28 @@ function renderReport(report) {
       </div>
       <div class="actions">
         <button type="button" class="ghost" id="copy">Bağlantıyı kopyala</button>
-        <button type="button" class="ghost" id="print">${open ? "" : LOCK_ICON}PDF indir</button>
+        <button type="button" class="ghost" id="print">PDF indir</button>
       </div>
     </div>
     <div class="kpis">
       <div><span>Aday pazarların ithalatı</span><b>${esc(million(total))}</b><small>${candidates} aday pazarın toplamı</small></div>
       <div><span>Türkiye'nin payı</span><b>${esc(pct(total ? fromTurkiye / total : 0))}</b><small>${esc(million(fromTurkiye))} ihracat</small></div>
-      ${open ? `<div><span>En büyük pazar</span><b>${esc(nameOf(biggest))}</b><small>${esc(million(biggest.imports))}</small></div>
-      <div><span>En güçlü büyüme</span><b>${esc(nameOf(fastest))}</b><small>yılda ${esc(pct(fastest.G_raw))}</small></div>`
-    : lockedKpi("En büyük pazar") + lockedKpi("En güçlü büyüme")}
+      <div><span>En büyük pazar</span><b>${esc(nameOf(biggest))}</b><small>${esc(million(biggest.imports))}</small></div>
+      <div><span>En güçlü büyüme</span><b>${esc(nameOf(fastest))}</b><small>yılda ${esc(pct(fastest.G_raw))}</small></div>
     </div>
     <div class="picks">${picks}</div>
     ${insightPanel}
     <div class="board">
       <section class="panel">
-        <div class="panel-head"><b>Tüm pazarlar</b><span class="count">${open ? "Detayları görmek için satıra, sıralamak için başlığa tıkla" : "Ücretsiz önizlemede yalnızca en iyi pazar gösterilir"}</span></div>
+        <div class="panel-head"><b>Tüm pazarlar</b><span class="count">Detayları görmek için satıra, sıralamak için başlığa tıkla</span></div>
         <div id="markets"></div>
       </section>
       <aside class="panel" id="detail" aria-live="polite"></aside>
     </div>
-    ${open ? `<section class="panel insights steps">
+    <section class="panel insights steps">
       <div class="panel-head"><b>Sonraki adımlar</b><span class="count">${esc(nameOf(rows[0]))} için yol haritası</span></div>
       <div class="insight-grid">${nextSteps(report).map((item, index) => `<div><h3><i>${index + 1}</i>${item.title}</h3><p>${esc(item.text)}</p></div>`).join("")}</div>
-    </section>` : ""}
+    </section>
     <div class="panel reading">
       <h3>Raporu okurken</h3>
       <ul>
@@ -407,7 +318,7 @@ $("report").addEventListener("click", (event) => {
   if (event.target.closest("#more")) { showAll = !showAll; return renderTable(); }
   const tab = event.target.closest("[data-tab]");
   if (tab) { detailTab = tab.dataset.tab; return renderDetail(); }
-  if (event.target.closest("#print")) return isOpen() ? printDocument() : openCheckout("single");
+  if (event.target.closest("#print")) return printDocument();
   const copy = event.target.closest("#copy");
   if (copy) {
     navigator.clipboard.writeText(location.href).then(
@@ -439,7 +350,7 @@ async function load(hs6) {
   $("go").disabled = true;
   document.body.classList.add("loading");
   try {
-    const response = await fetch("/api/rapor?gtip=" + encodeURIComponent(hs6) + (access.token ? "&t=" + encodeURIComponent(access.token) : ""));
+    const response = await fetch("/api/rapor?gtip=" + encodeURIComponent(hs6));
     const payload = await response.json();
     if (id !== loadId) return;
     if (!response.ok) throw new Error(payload.error || "Rapor alınamadı.");
@@ -463,9 +374,8 @@ async function load(hs6) {
 const login = $("login");
 
 function signOut() {
-  Object.assign(access, { email: "", pro: false, pro_until: 0, reports: [], token: "", ad: "", firma: "", sifre_var: false, abonelik: "" });
+  adopt(SIGNED_OUT);
   saveAccess();
-  if (current) load(current.hs6);
 }
 
 function showLogin(pane) {
@@ -483,11 +393,7 @@ $("account").addEventListener("click", () => {
   $("ac-setpass").open = !access.sifre_var;
   $("ac-error").hidden = $("ac-saved").hidden = true;
   $("ac-pass").value = $("ac-old").value = "";
-  renderSubscription();
   $("ac-email").textContent = access.email;
-  $("ac-plan").textContent = access.pro
-    ? "Pro, " + new Date(access.pro_until * 1000).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" }) + " tarihine kadar" : "Ücretsiz";
-  $("ac-reports").textContent = access.pro ? "Tüm ürünler" : access.reports.length ? access.reports.map(dotted).join(", ") : "Yok";
   showLogin("lg-account");
 });
 
@@ -553,7 +459,7 @@ async function submitAuth(url, body, button, problem) {
     const response = await postJson(url, body);
     const payload = await response.json();
     if (!response.ok) return fail(payload.error || "İşlem tamamlanamadı. Tekrar dene.");
-    Object.assign(access, payload);
+    adopt(payload);
     saveAccess();
     button.disabled = false;
     button.textContent = label;
@@ -587,35 +493,6 @@ $("au-forgot").addEventListener("click", () => {
   showLogin("lg-form");
 });
 
-// Hesabım penceresindeki abonelik satırı: yenilenen abonelik iptal edilebilir, iptal edilen dönem sonuna kadar sürer.
-function renderSubscription() {
-  const until = access.pro_until ? new Date(access.pro_until * 1000).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" }) : "";
-  $("ac-sub").hidden = !["aktif", "iptal"].includes(access.abonelik);
-  $("ac-sub-text").textContent = access.abonelik === "aktif" ? "Aylık aboneliğin her ay kendiliğinden yenilenir."
-    : `Aboneliğin iptal edildi. Pro paketin ${until} tarihine kadar açık kalır ve sonrasında ödeme alınmaz.`;
-  $("ac-cancel").hidden = access.abonelik !== "aktif";
-  $("ac-cancel").textContent = "Aboneliği iptal et";
-  delete $("ac-cancel").dataset.onay;
-}
-
-$("ac-cancel").addEventListener("click", async () => {
-  const button = $("ac-cancel"), problem = $("ac-error");
-  if (button.dataset.onay !== "1") {             // yanlışlıkla basılmasın diye ikinci tıkla onaylanır
-    button.dataset.onay = "1";
-    button.textContent = "İptali onaylamak için tekrar tıkla";
-    return;
-  }
-  problem.hidden = true;
-  try {
-    const response = await postJson("/api/abonelik-iptal", { t: access.token });
-    const payload = await response.json();
-    if (!response.ok) { problem.textContent = payload.error || "Abonelik iptal edilemedi."; problem.hidden = false; return; }
-    Object.assign(access, payload);
-    saveAccess();
-    renderSubscription();
-  } catch (error) { problem.textContent = "Sunucuya ulaşılamadı. Tekrar dene."; problem.hidden = false; }
-});
-
 $("ac-save").addEventListener("click", async () => {
   const problem = $("ac-error"), password = $("ac-pass").value;
   const stop = (message) => { problem.textContent = message; problem.hidden = false; };
@@ -628,7 +505,7 @@ $("ac-save").addEventListener("click", async () => {
       ...(password ? { sifre: password, eski: $("ac-old").value } : {}) });
     const payload = await response.json();
     if (!response.ok) return stop(payload.error || "Bilgilerin kaydedilemedi.");
-    Object.assign(access, payload);
+    adopt(payload);
     saveAccess();
     $("ac-pass").value = $("ac-old").value = "";
     $("ac-pass-title").textContent = "Şifreyi değiştir";
@@ -641,14 +518,12 @@ $("ac-save").addEventListener("click", async () => {
 // E-postadaki bağlantıyla gelindi: kod sunucuda onaylanır, oturum açılır ve adres çubuğundaki kod silinir.
 async function finishLogin() {
   const code = new URLSearchParams(location.search).get("k") || "";
-  // Ödeme dönüşünde "d" satın alınan raporun adresidir; yalnızca site içi adres kabul edilir.
-  const target = new URLSearchParams(location.search).get("d") || "";
-  history.replaceState({}, "", /^\/rapor\/\d{6}$/.test(target) ? target : "/");
+  history.replaceState({}, "", "/");
   try {
     const response = await postJson("/api/giris-onay", { k: code });
     const payload = await response.json();
     if (response.ok) {
-      Object.assign(access, payload);
+      adopt(payload);
       saveAccess();
     } else {
       route();
@@ -661,16 +536,14 @@ async function finishLogin() {
   if (access.email) $("account").click();
 }
 
-// Oturum her açılışta tazelenir: başka cihazda alınan paket ya da biten üyelik buraya da yansır.
+// Oturum her açılışta tazelenir: başka cihazda değişen hesap bilgileri buraya da yansır.
 async function refreshSession() {
   if (!access.token) return;
   try {
     const response = await fetch("/api/hesap?t=" + encodeURIComponent(access.token));
     if (!response.ok) return;
-    const before = JSON.stringify([access.pro, access.reports]);
-    Object.assign(access, await response.json());
+    adopt(await response.json());
     saveAccess();
-    if (current && before !== JSON.stringify([access.pro, access.reports])) load(current.hs6);
   } catch (error) { /* çevrimdışı: eldeki oturumla devam */ }
 }
 
@@ -682,8 +555,6 @@ const LEGAL_PAGES = {
   "/kayit": { id: "giris-sayfa", title: "Kayıt ol" },
   "/gizlilik": { id: "gizlilik-sayfa", title: "Gizlilik ve kişisel veriler" },
   "/kosullar": { id: "kosullar-sayfa", title: "Kullanım koşulları" },
-  "/mesafeli-satis": { id: "mesafeli-sayfa", title: "Mesafeli satış sözleşmesi" },
-  "/iade": { id: "iade-sayfa", title: "İptal ve iade koşulları" },
 };
 
 function route() {
@@ -691,21 +562,18 @@ function route() {
   const legal = LEGAL_PAGES[location.pathname];
   if (location.pathname === "/giris" && new URLSearchParams(location.search).has("k")) return finishLogin();
   if (legal && legal.id === "giris-sayfa") showAuth(location.pathname === "/kayit");
-  const known = match || legal || location.pathname === "/" || location.pathname === "/paketler";
+  const known = match || legal || location.pathname === "/";
   // Bilinmeyen adres rapor görünümünde bir hata iletisiyle karşılanır; arama kutusu üst şeritte kalır.
-  const view = match || !known ? "report" : legal ? "legal" : location.pathname === "/paketler" ? "pricing" : "home";
+  const view = match || !known ? "report" : legal ? "legal" : "home";
   document.querySelectorAll(".legal").forEach((page) => { page.hidden = !legal || (page.id || page.dataset.with) !== legal.id; });
-  ["home", "report", "pricing", "legal"].forEach((name) => document.body.classList.toggle("view-" + name, name === view));
+  ["home", "report", "legal"].forEach((name) => document.body.classList.toggle("view-" + name, name === view));
   // Arama formu tek bir öğedir; ana sayfada giriş bölümünde, diğer görünümlerde üst şeritte durur.
   $(view === "home" ? "hero-search" : "head-search").appendChild($("form"));
   closeSuggestions();
   if (match) return load(match[1]);
   loadId++;
   current = null;
-  const note = PAY_NOTES[new URLSearchParams(location.search).get("odeme")];
-  $("pay-note").hidden = !(view === "pricing" && note);
-  $("pay-note").textContent = note || "";
-  document.title = view === "pricing" ? "Paketler · İhraçbul" : legal ? legal.title + " · İhraçbul" : TITLE;
+  document.title = legal ? legal.title + " · İhraçbul" : TITLE;
   document.body.classList.remove("loading");
   $("go").disabled = false;
   $("status").textContent = "";
@@ -733,130 +601,7 @@ document.addEventListener("click", (event) => {
   go(link.getAttribute("href"));
 });
 
-/* ---------- Paket satın alma (demo) ---------- */
-
-const checkout = $("checkout");
-const REAL_PAYMENT = document.body.dataset.odeme === "gercek";      // sunucuda iyzico anahtarları varsa
-const BILLING = { ad: "co-name", soyad: "co-surname", adres: "co-address", sehir: "co-city" };
-// Aylık abonelikte iyzico cep telefonu da ister.
-const PAY_NOTES = {
-  basarisiz: "Ödeme tamamlanmadı ve kartından para çekilmedi. Yeniden deneyebilirsin.",
-  belirsiz: "Ödemenin sonucu şu an doğrulanamadı. Kartından para çekildiyse bize yazman yeterli, paketini biz tanımlarız.",
-  tamam: "Bu ödeme daha önce işlendi. Paketini kullanmak için satın alırken yazdığın e-postayla giriş yap.",
-};
-let order = null;                         // { kind: "single" | "pro", hs6 }
-
-const soon = $("soon");
-const SOON_TEXT = {
-  single: "Tek rapor paketi yakında satışa açılacak. E-posta adresini bırakırsan açıldığında sana haber veririz.",
-  pro: "Pro paket yakında satışa açılacak. E-posta adresini bırakırsan açıldığında sana haber veririz.",
-};
-
-function openSoon(kind) {
-  soon.dataset.tur = kind;
-  $("sn-desc").textContent = SOON_TEXT[kind === "single" ? "single" : "pro"];
-  $("sn-email").value = access.email;
-  $("sn-error").hidden = true;
-  $("sn-form").hidden = false;
-  $("sn-done").hidden = true;
-  soon.showModal();
-}
-
-$("sn-send").addEventListener("click", async () => {
-  const problem = $("sn-error");
-  problem.hidden = true;
-  if (!$("sn-email").checkValidity()) { problem.textContent = "Geçerli bir e-posta adresi yaz."; problem.hidden = false; return; }
-  try {
-    const response = await postJson("/api/bekleme", { eposta: $("sn-email").value, tur: soon.dataset.tur });
-    const payload = await response.json();
-    if (!response.ok) { problem.textContent = payload.error || "Kaydın alınamadı. Tekrar dene."; problem.hidden = false; return; }
-    $("sn-form").hidden = true;
-    $("sn-done").hidden = false;
-  } catch (error) { problem.textContent = "Sunucuya ulaşılamadı. Tekrar dene."; problem.hidden = false; }
-});
-$("sn-email").addEventListener("keydown", (event) => { if (event.key === "Enter") $("sn-send").click(); });
-soon.addEventListener("click", (event) => { if (event.target === soon || event.target.closest("[data-close]")) soon.close(); });
-
-function openCheckout(kind) {
-  // Lansman döneminde kilitli raporu açmanın yolu ücretsiz üyeliktir; paketler sayfasındaki düğmeler haber listesini açar.
-  if (SOON && current && current.kilitli && !access.email) return askToJoin("Tam raporu görmek ve PDF indirmek için ücretsiz bir hesap açman yeterli. Hesabın varsa giriş yapabilirsin.");
-  if (SOON) return openSoon(kind);
-  // Tek rapor bir ürüne bağlıdır: açık bir rapor yoksa önce ürün seçtirilir.
-  if (kind === "single" && !current) {
-    go("/");
-    input.focus();
-    return;
-  }
-  order = { kind, hs6: current ? current.hs6 : null };
-  const single = kind === "single", yearly = kind === "yearly";
-  $("co-title").textContent = single ? "Tek rapor" : yearly ? "Pro abonelik, yıllık" : "Pro abonelik, aylık";
-  $("co-desc").textContent = single
-    ? "GTİP " + dotted(order.hs6) + " için tam raporu açar. Tüm pazarları, ülke detaylarını ve PDF belgesini içerir."
-    : yearly ? `Bütün ürünlerde tam raporu açar ve günde 10 yeni ürün aramana izin verir. Bir yıl için tek ödeme yapılır ve aylık ücret ${num(PRICES.perMonth, 0)} TL'ye gelir. Yıllık ödeme iade edilmez.`
-      : "Bütün ürünlerde tam raporu açar ve günde 10 yeni ürün aramana izin verir. Her ay yenilenir ve istediğin zaman iptal edebilirsin.";
-  $("co-total").textContent = num(PRICES[kind], 0) + " TL" + (single ? "" : yearly ? " / yıl" : " / ay");
-  $("co-pay").textContent = REAL_PAYMENT ? "Ödemeye geç: " + num(PRICES[kind], 0) + " TL" : num(PRICES[kind], 0) + " TL öde (demo)";
-  $("co-pay").disabled = false;
-  $("co-email").value = access.email;
-  $("co-email").readOnly = Boolean(access.email);      // giriş yapılmışsa paket o hesaba yazılır
-  $("co-consent").checked = false;
-  $("co-phone-wrap").hidden = kind !== "pro";
-  $("co-error").hidden = true;
-  $("co-form").hidden = false;
-  $("co-done").hidden = true;
-  checkout.showModal();
-}
-
 const postJson = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-
-$("co-pay").addEventListener("click", async () => {
-  const label = $("co-pay").textContent, problem = $("co-error");
-  const fail = (message) => { problem.textContent = message; problem.hidden = false; $("co-pay").disabled = false; $("co-pay").textContent = label; };
-  problem.hidden = true;
-  if (!$("co-email").checkValidity()) return fail("Paketin hesabına tanımlanması için geçerli bir e-posta adresi yaz.");
-  if (!$("co-consent").checked) return fail("Devam etmek için sözleşmeyi ve iade koşullarını onayla.");
-  $("co-pay").disabled = true;
-  $("co-pay").textContent = "İşleniyor…";
-  try {
-    // Hak, sunucunun imzaladığı belirteçle gelir; ekrandaki rapor tam veriyle yeniden yüklenir.
-    const billing = Object.fromEntries(Object.entries(BILLING).map(([key, id]) => [key, $(id).value.trim()]));
-    if (REAL_PAYMENT && !Object.values(billing).every(Boolean)) return fail("Fatura için ad, soyad, adres ve şehir alanlarını doldur.");
-    if (REAL_PAYMENT && order.kind === "pro") {
-      if ($("co-phone").value.replace(/\D/g, "").length < 10) return fail("Aylık abonelik için geçerli bir cep telefonu numarası yaz.");
-      billing.telefon = $("co-phone").value;
-    }
-    const response = await postJson("/api/odeme", { tur: order.kind, gtip: order.hs6 || "", eposta: $("co-email").value, onay: true, ...billing });
-    const payload = await response.json();
-    if (!response.ok) return fail(payload.error || "Ödeme tamamlanamadı. Tekrar dene.");
-    if (payload.odeme_url) return location.assign(payload.odeme_url);      // iyzico'nun ödeme sayfası
-    Object.assign(access, payload);
-    saveAccess();
-    $("co-done-text").textContent = (order.kind !== "single"
-      ? "Pro aboneliğin başladı. Artık bütün raporları görebilirsin."
-      : "Bu ürünün tam raporu açıldı.") + ` Paket ${access.email} adresine tanımlandı. Bu bir deneme ödemesi olduğu için para çekilmedi.`;
-    $("co-form").hidden = true;
-    $("co-done").hidden = false;
-    $("co-close").focus();
-  } catch (error) {
-    fail("Sunucuya ulaşılamadı. Tekrar dene.");
-  }
-});
-$("co-cancel").addEventListener("click", () => checkout.close());
-$("co-close").addEventListener("click", () => checkout.close());
-checkout.addEventListener("click", (event) => { if (event.target === checkout) checkout.close(); });
-checkout.addEventListener("close", () => { if (current && current.kilitli && (access.pro || access.reports.includes(current.hs6))) load(current.hs6); });
-
-document.addEventListener("click", (event) => {
-  const period = event.target.closest("[data-billing]");
-  if (period) { billing = period.dataset.billing; return renderBilling(); }
-  const buy = event.target.closest("[data-buy]");
-  if (buy) return openCheckout(buy.dataset.buy);
-  if (event.target.closest("#reset-access")) {
-    // Gösterim modunda açılan paketler sunucudan da silinir ve oturum kapanır.
-    postJson("/api/demo-sifirla", { t: access.token }).catch(() => {});
-    signOut();
-  }
-});
 
 /* ---------- Arama ---------- */
 
@@ -948,7 +693,7 @@ $("form").addEventListener("submit", (event) => {
 
 // Kapak tek bir ürüne bağlı değildir: bu örnekler arasında kendiliğinden döner.
 const SAMPLES = [
-  { hs6: "080222", name: "İç fındık", open: true },      // tam raporu herkese açık örnek (server.py OPEN_SAMPLES)
+  { hs6: "080222", name: "İç fındık", kesit: true },     // ana sayfadaki rapor kesitinin ürünü (server.py SHEET_SAMPLE)
   { hs6: "570242", name: "Makine halısı" },
   { hs6: "150920", name: "Sızma zeytinyağı" },
   { hs6: "251512", name: "Blok mermer" },
@@ -1108,11 +853,11 @@ function renderSamples() {
   // Kartlar yüklendikçe eklenir; eskiler yeniden çizilmez, böylece giriş hareketi baştan oynamaz.
   loaded.filter((sample) => !box.querySelector(`[data-hs6="${sample.hs6}"]`)).forEach((sample) => {
     const top = sample.rows[0];
-    box.insertAdjacentHTML("beforeend", `<a class="sample-card${sample.open ? " free" : ""}" href="/rapor/${sample.hs6}" data-hs6="${sample.hs6}">
-      <small>${esc(sample.name)}${sample.open ? "<em>Ücretsiz tam rapor</em>" : ""}</small><b>${num(top.score, 0)}</b>
+    box.insertAdjacentHTML("beforeend", `<a class="sample-card" href="/rapor/${sample.hs6}" data-hs6="${sample.hs6}">
+      <small>${esc(sample.name)}</small><b>${num(top.score, 0)}</b>
       <span class="where">${esc(nameOf(top))}</span>
       <span class="facts">${esc(million(top.imports))} pazar · ${growthCell(top.G_raw)}</span>
-      <span class="open">${sample.open ? "Tam raporu aç" : "Önizlemeyi aç"}</span></a>`);
+      <span class="open">Raporu aç</span></a>`);
     watchMotion(box.lastElementChild);
   });
   $("ornekler").hidden = !loaded.length;
@@ -1168,7 +913,7 @@ document.addEventListener("mousemove", (event) => {
   tip.style.top = event.clientY + 14 + "px";
 });
 
-renderPlan();
+renderAccount();
 route();
 refreshSession();
 
@@ -1214,27 +959,8 @@ function watchMotion(node) {
 
 if (MOTION) document.querySelectorAll(REVEALED).forEach(watchMotion);
 
-/* ---------- Ücretli paketler henüz satışta değilken ---------- */
-
-if (SOON) {
-  document.querySelector('.plan-card [data-buy="single"]').textContent = "Yakında, haber ver";
-  document.querySelectorAll(".plan-card").forEach((card) => { if (card.querySelector("[data-buy]")) card.classList.add("soon"); });
-  document.querySelector(".plan-card .ribbon").textContent = "Yakında";
-  $("demo-note").hidden = true;
-  $("soon-note").hidden = false;
-  $("free-list").innerHTML = "<li>Günde 1 ürün raporu</li><li>Üyelere tam rapor: bütün pazarlar ve ülke detayları</li><li>Üyelere PDF çıktısı</li><li>Hesap açmak ücretsiz, kart istenmez</li>";
-  $("free-for").textContent = "Lansmana özel: üyelere günde 1 tam rapor.";
-  $("free-go").textContent = "Ücretsiz üye ol";
-  $("free-go").setAttribute("href", "/kayit");
-  $("auth-perks").innerHTML = "<li>Hesap açmak ücretsizdir.</li><li>Kart bilgisi istenmez.</li><li>Üyeler günde 1 ürünün tam raporunu görür ve PDF indirir.</li>";
-  document.querySelector(".pricing-head .lead").textContent = "Lansmana özel olarak üyeler günde 1 ürünün tam raporunu ücretsiz açabilir. Daha fazla ürün için tek rapor ve Pro paket yakında açılacak.";
-  $("close-paid").hidden = true;
-  $("close-soon").hidden = false;
-}
-
 /* ---------- Ana sayfa kapanışı ---------- */
 
-$("close-price").textContent = num(PRICES.perMonth, 0);
 $("close-search").addEventListener("click", () => {
   window.scrollTo({ top: 0, behavior: "smooth" });
   input.focus({ preventScroll: true });

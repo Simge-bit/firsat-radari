@@ -74,26 +74,11 @@ class UzakVeritabani(unittest.TestCase):
         self.assertFalse(uyelik.check_password("uzak@firma.com", "baska-sifre-1"))
         self.assertEqual(uyelik.profile("uzak@firma.com"), {"ad": "Ayşe Yılmaz", "firma": "Yılmaz Gıda", "sifre_var": True})
 
-    def test_satin_alma_ve_haklar(self):
-        uyelik.record_purchase("alan@firma.com", "single", "570242", 490, "demo")
-        uyelik.record_purchase("alan@firma.com", "yearly", None, 9000, "demo")
-        grant = uyelik.grants("alan@firma.com")
-        self.assertEqual(grant["reports"], ["570242"])
-        self.assertTrue(grant["pro"])
-        self.assertIsInstance(grant["pro_until"], float)
-
     def test_giris_kodu_tek_kullanimlik(self):
         code = uyelik.login_code("kod@firma.com")
         self.assertEqual(uyelik.redeem(code), "kod@firma.com")
         self.assertIsNone(uyelik.redeem(code))
         self.assertIsNone(uyelik.redeem("uydurma"))
-
-    def test_siparis_bir_kez_kapanir(self):
-        order = uyelik.open_order("siparis@firma.com", "pro", None, 999)
-        uyelik.tag_order(order, "tok-1")
-        self.assertEqual(uyelik.find_order("tok-1")["email"], "siparis@firma.com")
-        self.assertTrue(uyelik.close_order(order, "iyzico", "777"))
-        self.assertFalse(uyelik.close_order(order, "iyzico", "777"))
 
     def test_yerel_dosyaya_yazilmaz(self):
         uyelik.register("yalniz-uzak@firma.com", "A B", "", "sifre-123456")
@@ -106,7 +91,7 @@ class UzakVeritabani(unittest.TestCase):
         os.environ["TURSO_TOKEN"] = "yanlis"
         try:
             with self.assertRaises(RuntimeError):
-                uyelik.grants("kim@firma.com")
+                uyelik.profile("kim@firma.com")
         finally:
             os.environ["TURSO_TOKEN"] = TOKEN
 
