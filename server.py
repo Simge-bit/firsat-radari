@@ -19,7 +19,8 @@ from pathlib import Path
 
 import rapor
 import uyelik
-from radar import comtrade, doviz, urunler
+from radar import comtrade, doviz, giris, urunler
+from radar.model import WEIGHTS
 
 BRAND = "İhraçbul"
 
@@ -48,10 +49,10 @@ def product_title(hs6):
         return heading + " › " + path[1]
     return heading if any(part.startswith("Diğer") for part in path[1:]) else rest
 STATIC_TYPES = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml",
-                ".png": "image/png", ".jpg": "image/jpeg", ".ttf": "font/ttf", ".json": "application/json; charset=utf-8"}
+                ".png": "image/png", ".jpg": "image/jpeg", ".ttf": "font/ttf", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8", ".json": "application/json; charset=utf-8"}
 _build_lock = threading.Lock()
 # Stil ve betiklerin sürüm etiketi: dosyalar değişince etiket değişir, tarayıcı yenisini indirir; değişmedikçe önbellekten açar.
-ASSETS = ("app.css", "app.js", "belge.js", "yonetim.js")
+ASSETS = ("app.css", "app.js", "harita.js", "belge.js", "yonetim.js")
 VERSION = hashlib.sha256(b"".join((WEB / name).read_bytes() for name in ASSETS)).hexdigest()[:10]
 
 
@@ -71,7 +72,10 @@ def _report(hs6, week):
     """Raporun JSON gövdesi. Depoyla gelen güncel bir hazır rapor varsa o, yoksa Comtrade'den kurulur."""
     ready = READY / f"{hs6}.json"
     if ready.is_file() and time.time() - ready.stat().st_mtime < READY_DAYS * 86400:
-        return ready.read_bytes()
+        report = json.loads(ready.read_bytes())
+        for row in report["rows"]:            # fuar takvimi rapordan hızlı eskir; her zaman güncel listeden alınır
+            row["fairs"] = giris.fairs(row["iso2"], hs6)
+        return json.dumps(report).encode("utf-8")
     # Aynı anda tek rapor kurulur: istekler üst üste binip çağrı kotasını boşa harcamasın.
     with _build_lock:
         return json.dumps(rapor.build(rapor.hs6_from(hs6))).encode("utf-8")
@@ -153,21 +157,19 @@ def throttled(*keys):
 
 
 SHEET_SAMPLE = "080222"                    # ana sayfadaki rapor kesitinin ürünü (web/app.js, SAMPLES içindeki "kesit" ile aynı olmalı)
-SAMPLE_ROW = ("code", "country", "iso2", "imports", "G_raw", "score")
+SAMPLE_ROW = ("code", "country", "iso2", "imports", "G_raw", "tr_share", "score", "blocked")
 
 
 def sample(hs6):
-    """Ana sayfadaki vitrin: yalnızca depoyla gelen örnek ürünlerin ilk yedi pazarı, ad ve skor düzeyinde."""
+    """Ana sayfadaki veri masası: depoyla gelen örnek ürünlerin bütün pazarları, harita ve tablo için gereken sütunlarla."""
     ready = READY / f"{hs6}.json"
     if not re.fullmatch(r"\d{6}", hs6) or not ready.is_file():
         return None
-    rows = json.loads(_report(hs6, datetime.date.today().isocalendar()[:2]))["rows"]
-    found = {"hs6": hs6, "rows": [{key: row[key] for key in SAMPLE_ROW} for row in rows[:7]]}
+    full = json.loads(_report(hs6, datetime.date.today().isocalendar()[:2]))
+    found = {"hs6": hs6, "t0": full["t0"], "rows": [{key: row[key] for key in SAMPLE_ROW} for row in full["rows"]]}
     if hs6 == SHEET_SAMPLE:
-        # Ana sayfadaki rapor kesiti: örneğin birinci pazarından birkaç rakam.
-        top, duty = rows[0], rows[0].get("tariff")
-        found["kesit"] = {"pay": top["tr_share"], "vergi": None if not duty else duty["mfn"] if duty["tr"] is None else duty["tr"],
-                          "rakipler": [{"country": rival["country"], "iso2": rival["iso2"], "share": rival["share"]} for rival in top["rivals"][:2]]}
+        # Ana sayfadaki rapor kesiti ve skor hesabı: birinci pazarın bütün satırı ile ölçü ağırlıkları.
+        found["kesit"] = {"satir": full["rows"][0], "agirlik": WEIGHTS}
     return found
 
 
@@ -226,8 +228,8 @@ class Handler(BaseHTTPRequestHandler):
         if name:
             name = escape(name if len(name) <= 70 else name[:69].rstrip() + "…", quote=True)
             text = f"{name} ürününü hangi ülkelere satabileceğini, Türkiye'nin payını ve rakiplerini resmi ticaret verileriyle gösteren pazar raporu."
-            html = re.sub(r"<title>.*?</title>", f"<title>{name} · {BRAND}</title>", html, count=1)
-            html = re.sub(r'(<meta property="og:title" content=")[^"]*', rf"\g<1>{name} ihracat pazarları · {BRAND}", html, count=1)
+            html = re.sub(r"<title>.*?</title>", f"<title>{name} | {BRAND}</title>", html, count=1)
+            html = re.sub(r'(<meta property="og:title" content=")[^"]*', rf"\g<1>{name} ihracat pazarları | {BRAND}", html, count=1)
             html = re.sub(r'(<meta (?:name="description"|property="og:description") content=")[^"]*', lambda m: m.group(1) + text, html)
         self._send(status, "text/html; charset=utf-8", html.encode("utf-8"))
 

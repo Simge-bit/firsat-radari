@@ -193,6 +193,9 @@ function dutyInfo(row) {
 const EU_MEMBERS = new Set("AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE".split(" "));
 const today = () => new Date().toISOString().slice(0, 10);
 
+// Biten fuar hiçbir yerde gösterilmez.
+const upcomingFairs = (row) => row.fairs.filter((fair) => fair.bitis >= today());
+
 // "10-12 Haz 2026" ya da "28 Nis - 1 May 2026"
 function fairDates(fair) {
   const start = new Date(fair.baslangic), end = new Date(fair.bitis);
@@ -223,8 +226,8 @@ const SUPPORT_URL = "https://ticaret.gov.tr/destekler";
 
 // onScreen: ekrandaki düğmelere gönderme yapılır; PDF'te bu cümleler yer almaz.
 function nextSteps(report, onScreen = true) {
-  const row = report.rows[0], name = nameOf(row), now = today(), office = row.offices[0];
-  const upcoming = row.fairs.find((fair) => fair.bitis >= now), anyFair = row.fairs[0];
+  const row = report.rows[0], name = nameOf(row), office = row.offices[0];
+  const upcoming = upcomingFairs(row)[0];
   return [
     { title: "Pazarı doğrula", text: `${name} en yüksek skoru aldı. Karar vermeden önce ilk üç pazarın detaylarına bak. Oradaki birim fiyatları kendi fiyatınla, tedarikçileri de kendi rakiplerinle karşılaştır.` },
     { title: "Şartları netleştir", text: row.requirements.length
@@ -235,8 +238,7 @@ function nextSteps(report, onScreen = true) {
       : `Ticaret Bakanlığı'nın ${name} ülkesinde müşavirliği ya da ataşeliği bulunmuyor. Bu bölgeye bakan en yakın müşavirliği Bakanlığın yurt dışı teşkilatı sayfasından bulabilirsin.` },
     { title: "Fuarı takvime koy", text: upcoming
       ? `${upcoming.ad} fuarı (${upcoming.sehir}, ${fairDates(upcoming)}) Ticaret Bakanlığı'nın destek listesinde yer alıyor. Stant açmadan önce fuara ziyaretçi olarak gidersen alıcıları ve rakiplerin fiyatlarını düşük maliyetle görebilirsin.`
-      : anyFair ? `Bu yılın ilgili fuarları sona erdi (örneğin ${anyFair.ad}, ${anyFair.sehir}). Fuarların çoğu her yıl tekrarlandığı için gelecek yılın tarihlerini ve destek listesini takip edebilirsin.`
-      : `Destek listesinde ${name} için ürününün sektörüne uygun bir fuar bulunamadı. Komşu ülkelerdeki sektör fuarlarında aynı alıcılara ulaşabilirsin.` },
+      : `Destek listesinde ${name} için ürününün sektörüne uygun yaklaşan bir fuar yok. Bakanlık 2027 listesini yıl içinde genişletiyor. Komşu ülkelerdeki sektör fuarlarında aynı alıcılara ulaşabilirsin.` },
     { title: "Devlet desteğine bak", text: `Ticaret Bakanlığı fuar katılımı, yurt dışı pazar araştırması ve tanıtım giderleri için destek veriyor. Harcama yapmadan önce başvuru koşullarını ve sürelerini ${SUPPORT_URL.replace("https://", "")} adresinden öğrenebilirsin.` },
     { title: "Alıcıya ulaş", text: "Bu rapor hangi ülkeye satacağını seçmene yardımcı olur ancak firma adı vermez. Alıcı bulmak için müşavirliğin göndereceği listeden ve fuarların katılımcı rehberlerinden yararlanabilirsin." },
   ];
@@ -244,7 +246,7 @@ function nextSteps(report, onScreen = true) {
 
 /* ---------- PDF belgesi ---------- */
 
-const growthText = (g) => (g >= 0 ? "↑ " : "↓ ") + pct(Math.abs(g));
+const growthText = (g) => (g >= 0 ? "+" : "-") + pct(Math.abs(g));
 
 function marketPage(row, index) {
   const suppliers = suppliersOf(row);
@@ -279,7 +281,7 @@ function marketPage(row, index) {
 }
 
 function entryBlock(row) {
-  const now = today(), link = requirementsLink(row, current.hs6);
+  const link = requirementsLink(row, current.hs6), fairs = upcomingFairs(row);
   return `<div class="pd-entry">
     <h3 class="pd-country">${esc(nameOf(row))}</h3>
     ${row.offices.length ? `<p><b>Ticaret Müşavirliği.</b> ${row.offices.map((office) => `${esc(office.sehir)} (${esc(office.eposta)})`).join(", ")}.
@@ -291,20 +293,21 @@ function entryBlock(row) {
     ${link ? `<p><b>Resmi AB şart sayfası.</b> ${esc(link)}</p>` : ""}
     ${row.restrictions.length ? `<p><b>DTÖ'ye bildirilen ithalat kısıtlaması.</b></p><ul class="pd-list pd-reqs">${row.restrictions.map((item) =>
       `<li><b>${esc(item.tur.map((kind) => RESTRICTION_KINDS[kind]).join(", "))}.</b> ${esc(item.metin_tr || shorten(item.metin, 260))}${item.belge ? ` <span>Kaynak: ${esc(item.belge.replace(/^https?:\/\//, "").slice(0, 90))}</span>` : ""}</li>`).join("")}</ul>` : ""}
-    ${row.fairs.length ? `<p><b>Destek kapsamındaki ilgili fuarlar.</b></p>
+    ${fairs.length ? `<p><b>Destek kapsamındaki yaklaşan fuarlar.</b></p>
       <table class="pd-table"><thead><tr><th>Fuar</th><th>Şehir</th><th>Tarih</th><th>Konu</th></tr></thead>
-      <tbody>${row.fairs.map((fair) => `<tr><td>${esc(fair.ad)}</td><td>${esc(fair.sehir)}</td><td>${esc(fairDates(fair))}${fair.bitis < now ? " (geçti)" : ""}</td><td>${esc(shorten(fair.konu, 60))}</td></tr>`).join("")}</tbody></table>`
-      : "<p><b>Destek kapsamındaki ilgili fuarlar.</b> Bu ülkede ürününün sektörüyle eşleşen destekli fuar bulunamadı.</p>"}
+      <tbody>${fairs.map((fair) => `<tr><td>${esc(fair.ad)}</td><td>${esc(fair.sehir)}</td><td>${esc(fairDates(fair))}</td><td>${esc(shorten(fair.konu, 60))}</td></tr>`).join("")}</tbody></table>`
+      : "<p><b>Destek kapsamındaki yaklaşan fuarlar.</b> Bakanlığın listesinde bu ülke ve ürünün için yaklaşan bir fuar yok.</p>"}
   </div>`;
 }
 
 function buildDocument(report) {
   const rows = report.rows, path = report.product_path;
   const labels = path ? productLabels(path) : { title: report.product || dotted(report.hs6), sub: "" };
-  const total = sumOf(rows, (row) => row.imports), fromTurkiye = sumOf(rows, trExport);
+  const tradable = rows.filter((row) => !row.blocked);        // ticaretin durduğu ülkeler toplama ve aday sayısına girmez
+  const total = sumOf(tradable, (row) => row.imports), fromTurkiye = sumOf(tradable, trExport);
   const today = new Date().toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" });
   const group = report.growth_basis ? report.growth_basis.slice(0, 2) + "." + report.growth_basis.slice(2) : "";
-  const strongholds = [...rows].filter((row) => row.tr_share >= NEGLIGIBLE).sort((a, b) => trExport(b) - trExport(a)).slice(0, 10);
+  const strongholds = tradable.filter((row) => row.tr_share >= NEGLIGIBLE).sort((a, b) => trExport(b) - trExport(a)).slice(0, 10);
 
   return `
   <section class="pd-cover">
@@ -314,13 +317,14 @@ function buildDocument(report) {
       <h1>${esc(shorten(labels.title, 130))}</h1>
       ${labels.sub ? `<p>${esc(labels.sub)}</p>` : ""}
     </div>
+    ${coverMap(report)}
     <dl class="pd-cover-meta">
       <div><dt>GTİP</dt><dd>${esc(dotted(report.hs6))}</dd></div>
       <div><dt>Veri yılı</dt><dd>${report.t0}</dd></div>
-      <div><dt>Aday pazar</dt><dd>${rows.length} ülke</dd></div>
+      <div><dt>Aday pazar</dt><dd>${tradable.length} ülke</dd></div>
       <div><dt>Hazırlanma tarihi</dt><dd>${esc(today)}</dd></div>
     </dl>
-    <div class="pd-cover-foot">Kaynak: UN Comtrade resmi ticaret istatistikleri · Dünya Ticaret Örgütü tarife verisi · T.C. Ticaret Bakanlığı Türk Gümrük Tarife Cetveli 2026</div>
+    <div class="pd-cover-foot">Kaynak: UN Comtrade resmi ticaret istatistikleri, Dünya Ticaret Örgütü tarife verisi, T.C. Ticaret Bakanlığı Türk Gümrük Tarife Cetveli 2026</div>
   </section>
 
   <section class="pd-section">
@@ -354,7 +358,7 @@ function buildDocument(report) {
 
   <section class="pd-section">
     <div class="pd-kicker">Bölüm 5</div><h2>Tüm pazarlar</h2>
-    <p class="pd-lead">${rows.length} aday pazar, fırsat skoruna göre sıralı.</p>
+    <p class="pd-lead">${tradable.length} aday pazar, fırsat skoruna göre sıralı.</p>
     <table class="pd-table pd-all"><thead><tr><th>#</th><th>Ülke</th><th class="pd-n">Skor</th><th class="pd-n">İthalat, mn $</th><th class="pd-n">Yıllık büyüme</th>
       <th class="pd-n">Türkiye payı</th><th class="pd-n">TR sırası</th><th class="pd-n">Birim fiyat, $/kg</th><th>Not</th></tr></thead>
       <tbody>${rows.map((row) => `<tr><td>${row.rank}</td><td>${esc(nameOf(row))}</td><td class="pd-n"><b>${row.blocked ? "–" : num(row.score, 0)}</b></td>
@@ -386,7 +390,7 @@ function buildDocument(report) {
       <li>Türkiye'nin ticareti durdurduğu ülkeler skorlanmaz ve tablonun sonunda yer alır.</li>
       <li>Lojistik, Türkiye'ye kuş uçuşu uzaklıkla ölçülür; navlun fiyatını, sınır bekleme süresini ya da taşıma yolunu yansıtmaz.</li>
       <li>"Olası şartlar" başlığındaki maddeler ürün grubu ve ülke bloğuna göre hazırlanmış genel bir kontrol listesidir; resmi veri değildir, eksik ya da güncelliğini yitirmiş olabilir. Sevkiyattan önce ilgili kurumdan doğrula.</li>
-      <li>Fuarlar, Ticaret Bakanlığı'nın 2026 yılı destek listesinden, konu başlığı ürünün sektörüyle eşleştirilerek seçilmiştir. Katılmadan önce fuarın ürününe uygunluğunu ve güncel tarihini doğrula.</li>
+      <li>Fuarlar, Ticaret Bakanlığı'nın 2026 ve 2027 yılı destek listelerinden, konu başlığı ürünün sektörüyle eşleştirilerek seçilmiştir. Katılmadan önce fuarın ürününe uygunluğunu ve güncel tarihini doğrula.</li>
       ${group ? `<li>Bu ürün kodu yakın zamanda tanımlandığı için yıllık büyüme, bağlı olduğu ürün grubunun (${esc(group)}) ithalatından hesaplanmıştır.</li>` : ""}
     </ul>
     <h3>Sorumluluk reddi</h3>
@@ -400,6 +404,14 @@ function prepareDocument() {
   $("print-doc").innerHTML = buildDocument(current);
   document.body.classList.add("has-doc");
   return true;
+}
+
+// Kapaktaki harita: ülkeler skora göre boyanır. Harita verisi gelmediyse kapak haritasız basılır.
+function coverMap(report) {
+  if (!world) return "";
+  const box = document.createElement("div");
+  paintMap(box, report.rows, "score");
+  return `<div class="map pd-map">${box.innerHTML}</div>`;
 }
 
 function printDocument() {

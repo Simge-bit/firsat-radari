@@ -4,34 +4,34 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Yönetim · İhraçbul</title>
-<script>try { document.documentElement.dataset.theme = localStorage.getItem("fr-tema") || "dark"; } catch (error) { document.documentElement.dataset.theme = "dark"; }</script>
+<title>Yönetim | İhraçbul</title>
+<script>try { document.documentElement.dataset.theme = localStorage.getItem("fr-tema") || "light"; } catch (error) { document.documentElement.dataset.theme = "light"; }</script>
 <link rel="stylesheet" href="/static/app.css">
 <style>
   body { min-height: 100vh; }
   .adm-top { display: flex; align-items: center; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--line); }
   .adm-top b { font-size: 16px; }
   .adm-top span { color: var(--muted); }
-  .adm-top .ghost { margin-left: auto; height: 34px; padding: 0 14px; border-radius: 6px; }
+  .adm-top .ghost { margin-left: auto; height: 34px; padding: 0 14px; border-radius: 2px; }
   .adm-login { max-width: 380px; margin: 14vh auto 0; }
   .adm-login h1 { font-size: 26px; margin: 0 0 6px; }
-  .adm-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 24px 0; }
-  .adm-cards div { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
-  .adm-cards span { display: block; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+  .adm-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 24px; margin: 24px 0; }
+  .adm-cards div { border-top: 2px solid var(--text); padding: 12px 0 16px; }
+  .adm-cards span { display: block; font-size: 12.5px; font-weight: 500; color: var(--muted); }
   .adm-cards b { display: block; font-size: 26px; margin-top: 6px; }
   .adm-cards small { color: var(--muted); }
   .adm-state { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 28px; }
-  .adm-state span { border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 12.5px; color: var(--muted); }
+  .adm-state span { border-left: 1px solid var(--line); padding: 0 12px; font-size: 12.5px; color: var(--muted); }
   .adm-state .bad { border-color: var(--stop); color: var(--stop); }
   .adm-state .ok { border-color: var(--up); color: var(--up); }
   h2 { margin: 32px 0 12px; }
-  .adm-table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-  .adm-table th { text-align: left; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .adm-table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 2px; overflow: hidden; }
+  .adm-table th { text-align: left; font-size: 12.5px; font-weight: 500; color: var(--muted); padding: 10px 14px; border-bottom: 1px solid var(--line); }
   .adm-table td { padding: 10px 14px; border-bottom: 1px solid var(--line-soft); vertical-align: top; overflow-wrap: anywhere; }
   .adm-table tr:last-child td { border-bottom: 0; }
   .adm-table small { display: block; color: var(--muted); }
   .adm-acts { display: flex; flex-wrap: wrap; gap: 6px; }
-  .adm-acts button { height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line); background: none; font-size: 12.5px; }
+  .adm-acts button { height: 28px; padding: 0 10px; border-radius: 2px; border: 1px solid var(--line); background: none; font-size: 12.5px; }
   .adm-acts button:hover { background: var(--panel-2); }
   .adm-acts .danger { color: var(--stop); }
   .adm-empty { color: var(--muted); padding: 18px 14px; }

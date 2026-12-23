@@ -124,7 +124,7 @@ def offices(iso2):
 
 
 def fairs(iso2, hs6, limit=6):
-    """Ülkede destek kapsamındaki, ürünle ilgili olabilecek fuarlar; ürüne en yakın konudakiler başta."""
+    """Ülkede destek kapsamındaki, ürünle ilgili olabilecek ve henüz bitmemiş fuarlar; ürüne en yakın konudakiler başta."""
     keywords = _keywords(hs6)
 
     def specificity(fair):
@@ -137,9 +137,7 @@ def fairs(iso2, hs6, limit=6):
     for fair in _load("fuarlar").get(iso2, []):
         rank = specificity(fair)
         # Ertelenen fuarların tarihi yoktur; listeye alınmaz.
-        if rank is not None and _DATE.fullmatch(fair["baslangic"]):
-            past = fair["bitis"] < today
-            # Önce konusu ürüne en yakın olanlar; eşit yakınlıkta yaklaşanlar geçmiştekilerden önce.
-            related.append((rank, past, fair["baslangic"] if not past else "~" + fair["baslangic"], fair))
-    related.sort(key=lambda item: item[:3])
-    return [item[3] for item in related[:limit]]
+        if rank is not None and _DATE.fullmatch(fair["baslangic"]) and fair["bitis"] >= today:
+            related.append((rank, fair["baslangic"], fair))
+    related.sort(key=lambda item: item[:2])
+    return [item[2] for item in related[:limit]]

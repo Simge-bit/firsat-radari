@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>İhraçbul · Dış ticarette doğru pazar</title>
+<title>İhraçbul | Dış ticarette doğru pazar</title>
 <meta name="description" content="Ürününün adını yaz, hangi ülkelere satabileceğini resmi ticaret verileriyle gör.">
 <meta property="og:title" content="İhraçbul">
 <meta property="og:description" content="İhracatçılar için resmi ticaret verisiyle pazar analizi.">
@@ -12,9 +12,10 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#0b0c0f">
+<meta name="theme-color" content="#ffffff">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e30a17'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23fff' stroke-width='2.4'/%3E%3Cpath d='M16 16 22.5 9.5' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16' r='2.2' fill='%23fff'/%3E%3C/svg%3E">
-<script>try { document.documentElement.dataset.theme = localStorage.getItem("fr-tema") || "dark"; } catch (error) { document.documentElement.dataset.theme = "dark"; }</script>
+<script>try { document.documentElement.dataset.theme = localStorage.getItem("fr-tema") || "light"; } catch (error) { document.documentElement.dataset.theme = "light"; }</script>
+<link rel="preload" href="/static/archivo.woff2?v=1" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body class="view-home">
@@ -30,7 +31,7 @@
     </a>
     <div id="head-search"></div>
     <nav class="nav" aria-label="Sayfa bölümleri">
-      <a href="/#nasil">Nasıl çalışır</a>
+      <a href="/#rapor-icerigi">Rapor içeriği</a>
       <a href="/#yontem">Yöntem</a>
       <a href="/#sss">Sık sorulanlar</a>
       <a href="/#hakkinda">Hakkında</a>
@@ -46,124 +47,75 @@
   </div>
 </header>
 
-<div class="ticker" id="ticker" hidden>
-  <span class="ticker-label" id="ticker-label"><i class="live"></i>Canlı</span>
-  <span class="ticker-window"><span class="ticker-track" id="ticker-track"></span></span>
+<div class="ticker" id="ticker">
+  <div class="wrap"><span class="ticker-label" id="ticker-label">Döviz kurları alınıyor</span><span class="ticker-track" id="ticker-track"></span></div>
 </div>
 
 <main id="icerik">
   <!-- Ana sayfa -->
   <div class="home">
-    <div class="cover">
-      <section class="hero wrap">
-        <div class="hero-copy">
-          <h1>Ürününü yaz, nereye satacağını gör.</h1>
-          <div id="hero-search">
-            <form id="form" class="searchform" role="search">
-              <div class="search">
-                <svg class="glass" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="m14 14 4 4" stroke-linecap="round"/></svg>
-                <input id="gtip" name="gtip" placeholder="Ürün adı ya da GTİP kodu" autocomplete="off" spellcheck="false"
-                       aria-label="Ürün adı ya da GTİP kodu" aria-autocomplete="list" aria-controls="suggest" required>
-                <ul id="suggest" role="listbox" hidden></ul>
-              </div>
-              <button class="go" id="go">Raporu getir</button>
-            </form>
-          </div>
-          <div class="examples">
-            <a class="chip" href="/rapor/080222" data-hs6="080222">İç fındık</a>
-            <a class="chip" href="/rapor/570242" data-hs6="570242">Makine halısı</a>
-            <a class="chip" href="/rapor/150920" data-hs6="150920">Sızma zeytinyağı</a>
-            <a class="chip" href="/rapor/251512" data-hs6="251512">Blok mermer</a>
-          </div>
+    <section class="hero wrap">
+      <h1>Ürününü yaz, nereye satacağını gör</h1>
+      <div class="hero-side">
+        <div id="hero-search">
+          <form id="form" class="searchform" role="search">
+            <div class="search">
+              <svg class="glass" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="m14 14 4 4" stroke-linecap="round"/></svg>
+              <input id="gtip" name="gtip" placeholder="Ürün ya da GTİP" autocomplete="off" spellcheck="false"
+                     aria-label="Ürün adı ya da GTİP kodu" aria-autocomplete="list" aria-controls="suggest" required>
+              <ul id="suggest" role="listbox" hidden></ul>
+            </div>
+            <button class="go" id="go">Raporu getir</button>
+          </form>
         </div>
-        <div class="mapwrap">
-          <div id="worldmap" aria-hidden="true"></div>
-          <div class="panel maplegend" id="preview" hidden>
-            <div class="panel-head"><span class="live-tag"><i class="live"></i>Canlı</span><span class="sample-dots" id="sample-dots"></span></div>
-            <a class="sample-link" id="sample-link" href="/rapor/080222" data-route>
-              <b class="sample-name" id="sample-name"></b>
-              <ol id="preview-list"></ol>
-              <span class="panel-foot">Tam raporu aç →</span>
-            </a>
-          </div>
-        </div>
-      </section>
-    </div>
-
-    <section class="wrap" aria-label="Kapsam">
-      <div class="stats">
-        <div><b>5.911</b><span>ürün kodu Türkçe adıyla aranabiliyor</span></div>
-        <div><b>150+</b><span>ülkenin resmi ithalat verisi kullanılıyor</span></div>
-        <div><b>5 yıl</b><span>boyunca talebin nasıl değiştiği inceleniyor</span></div>
-        <div><b>Resmi</b><span>gümrük kayıtları dışında veri kullanılmıyor</span></div>
+        <p>5.911 ürün kodu ve 150'den fazla ülkenin resmi ithalat verisi. Bütün raporlar ücretsizdir ve üyelik istemez.</p>
       </div>
     </section>
 
-    <section class="wrap block" id="nasil">
-      <p class="kicker">Nasıl çalışır?</p>
-      <h2 class="display">Üç adımda pazarını bul.</h2>
-      <ol class="flow">
-        <li><span>1</span><h3>Ürününü yaz</h3><p>Ürününün adını yazman yeterlidir. Site, gümrük kodunu resmi tarife cetvelinden kendisi bulur.</p></li>
-        <li><span>2</span><h3>Pazarları karşılaştır</h3><p>Ürününü ithal eden ülkeler altı ölçüye göre puanlanır ve en uygun pazardan başlayarak sıralanır.</p></li>
-        <li><span>3</span><h3>Rakibini tanı</h3><p>Seçtiğin pazara hangi ülkelerin sattığını, paylarını ve ortalama fiyatlarını tek ekranda görürsün.</p></li>
-      </ol>
+    <!-- Veri masası: örnek ürünlerin haritası ve tablosu -->
+    <section class="desk wrap" id="masa" aria-label="Örnek ürünler">
+      <div class="desk-tabs" id="sample-tabs" role="group" aria-label="Örnek ürün seç"></div>
+      <div class="desk-body">
+        <div class="map" id="worldmap"></div>
+        <div class="desk-table">
+          <table class="grid">
+            <thead><tr><th>#</th><th>Ülke</th><th>Skor</th><th>İthalat, mn $</th><th>Yıllık büyüme</th></tr></thead>
+            <tbody id="preview-list"></tbody>
+          </table>
+          <a class="desk-link" id="sample-link" href="/rapor/080222" data-route>Raporun tamamını aç</a>
+        </div>
+      </div>
+      <p class="source" id="sample-source"></p>
     </section>
 
     <section class="wrap block" id="rapor-icerigi">
-      <div class="inside">
-        <div class="sheet" role="img" aria-label="Örnek rapor kesiti: iç fındık, birinci pazar Polonya, skor 84">
-          <div class="sheet-top"><div><small>Örnek rapor · İç fındık · 1. pazar</small><b id="sh-country">Polonya</b></div><div class="sheet-score"><b id="sh-score">84</b><small>skor</small></div></div>
-          <div class="sheet-facts"><div><small>Pazar</small><b id="sh-size">115,5 mn $</b></div><div><small>Yıllık büyüme</small><b id="sh-growth"><span class="up">▲ %11,4</span></b></div><div><small>Gümrük vergisi</small><b id="sh-duty">%3</b></div></div>
-          <small>Tedarikçi payları</small>
-          <div class="sheet-bars" id="sh-bars">
-            <div><span>Şili</span><i><b style="width:64%"></b></i><span>%64,0</span></div>
-            <div><span>İtalya</span><i><b style="width:17.7%"></b></i><span>%17,7</span></div>
-            <div class="tr"><span>Türkiye</span><i><b style="width:6.5%"></b></i><span>%6,5</span></div>
-          </div>
-        </div>
-        <div>
-          <p class="kicker">Rapor</p>
-          <h2>Raporda neler var?</h2>
-          <p class="section-lead">İhraçbul pazarları senin için sıralar ve her sıralamanın gerekçesini gösterir. Her raporda aşağıdaki altı bölüm yer alır.</p>
-          <ol class="contents">
-            <li><i></i><div><h3>Pazar sıralaması</h3><p>Ürününü ithal eden bütün ülkeler 0 ile 100 arasında bir skorla sıralanır.</p></div></li>
-            <li><i></i><div><h3>Talep eğilimi</h3><p>Her ülkenin son beş yıldaki ithalatını ve yıllık büyüme oranını görürsün.</p></div></li>
-            <li><i></i><div><h3>Rakipler ve fiyat</h3><p>O pazara satış yapan ülkeleri, paylarını ve birim fiyatlarını görürsün.</p></div></li>
-            <li><i></i><div><h3>Gümrük vergisi</h3><p>Ülkenin uyguladığı vergi oranı ile Türkiye'ye tanıdığı indirimli oran gösterilir.</p></div></li>
-            <li><i></i><div><h3>Pazara giriş</h3><p>Ticaret Müşavirliği bilgileri, destekli fuarlar ve ithalat kısıtlamaları listelenir.</p></div></li>
-            <li><i></i><div><h3>PDF rapor</h3><p>Bütün bilgileri tek bir PDF belgesi olarak indirebilirsin.</p></div></li>
-          </ol>
-          <a class="go sheet-link" href="/rapor/080222" data-hs6="080222">Örnek raporun tamamını aç</a>
-        </div>
-      </div>
-    </section>
-
-    <section class="wrap block" id="ornekler" hidden>
-      <div class="split-head">
-        <div><p class="kicker">Örnek raporlar</p><h2 class="display">Örnek ürünlere göz at.</h2></div>
-        <p class="section-lead">Dört ürünün de tam raporunu açıp inceleyebilirsin. Raporlar ücretsizdir ve üyelik istemez.</p>
-      </div>
-      <div class="samples" id="samples"></div>
+      <h2>Raporda her ülke için ne yer alıyor?</h2>
+      <p class="section-lead">Raporu açtığında istediğin ülkeyi seçip o pazarın ayrıntısını görürsün. Aşağıda iç fındık raporunda ilk sırada çıkan ülkenin bilgileri var.</p>
+      <div class="extract" id="extract" hidden></div>
     </section>
 
     <section class="wrap block" id="yontem">
-      <div class="split-head">
-        <div><p class="kicker">Yöntem</p><h2 class="display">Skor nasıl hesaplanıyor?</h2></div>
-        <p class="section-lead">Fırsat skoru altı ölçünün ağırlıklı toplamıdır. Her ölçü raporda ayrı gösterilir, böylece bir ülkenin neden üst sırada olduğunu her zaman görebilirsin. Ağırlıklar geçmiş yılların verileriyle sınanarak belirlendi.</p>
+      <h2>Skor nasıl hesaplanıyor?</h2>
+      <p class="section-lead">Her ülke altı ölçüden 0 ile 100 arasında puan alır. Puanlar ağırlıklarıyla çarpılıp toplanır ve skor ortaya çıkar. Ağırlıklar geçmiş yılların verileriyle sınanarak belirlendi.</p>
+      <div class="scroll">
+      <table class="method">
+        <thead><tr><th>Ölçü</th><th>Ağırlık</th><th id="m-country">Puan</th><th>Skora katkısı</th></tr></thead>
+        <tbody>
+          <tr data-factor="L"><td><b>Türkiye'ye yakınlık</b><span>Ülkenin Türkiye'ye uzaklığına bakılır. Yakın pazarlara satış yapmak daha kolaydır.</span></td><td>%30</td><td class="m-point"></td><td class="m-add"></td></tr>
+          <tr data-factor="H"><td><b>Türkiye için boşluk</b><span>Türkiye'nin payının düşük olduğu pazarlarda büyüme alanı vardır.</span></td><td>%25</td><td class="m-point"></td><td class="m-add"></td></tr>
+          <tr data-factor="A"><td><b>Pazar büyüklüğü</b><span>Ülkenin bu üründe yaptığı toplam ithalata bakılır.</span></td><td>%20</td><td class="m-point"></td><td class="m-add"></td></tr>
+          <tr data-factor="T"><td><b>Gümrük vergisi</b><span>Türkiye menşeli ürüne uygulanan vergi ne kadar düşükse puan o kadar yüksek olur.</span></td><td>%10</td><td class="m-point"></td><td class="m-add"></td></tr>
+          <tr data-factor="F"><td><b>Pazarın parçalılığı</b><span>Çok sayıda ülkeden alım yapan pazara girmek daha kolaydır.</span></td><td>%10</td><td class="m-point"></td><td class="m-add"></td></tr>
+          <tr data-factor="G"><td><b>Talep büyümesi</b><span>İthalatın son beş yıldaki artış hızına bakılır.</span></td><td>%5</td><td class="m-point"></td><td class="m-add"></td></tr>
+        </tbody>
+        <tfoot><tr><td>Fırsat skoru</td><td>%100</td><td></td><td id="m-total"></td></tr></tfoot>
+      </table>
       </div>
-      <ol class="measures">
-        <li><b>30</b><h3>Türkiye'ye yakınlık</h3><p>Yakın pazarlara satış yapmak daha kolaydır.</p></li>
-        <li><b>25</b><h3>Türkiye için boşluk</h3><p>Türkiye'nin payının düşük olduğu pazarlarda büyüme alanı vardır.</p></li>
-        <li><b>20</b><h3>Pazar büyüklüğü</h3><p>Ülkenin bu üründe yaptığı toplam ithalata bakılır.</p></li>
-        <li><b>10</b><h3>Gümrük vergisi</h3><p>Vergi ne kadar düşükse puan o kadar yüksek olur.</p></li>
-        <li><b>10</b><h3>Pazarın parçalılığı</h3><p>Çok tedarikçili pazara girmek daha kolaydır.</p></li>
-        <li><b>5</b><h3>Talep büyümesi</h3><p>İthalatın son beş yıldaki artış hızına bakılır.</p></li>
-      </ol>
     </section>
 
     <section class="wrap block" id="sss">
       <div class="faq-wrap">
-      <div><p class="kicker">Sık sorulanlar</p><h2 class="display">Merak edilenler.</h2></div>
+      <h2>Sık sorulan sorular</h2>
       <div class="faq">
         <details><summary>İhraçbul ücretli mi?</summary><p>Hayır, İhraçbul ücretsizdir. Bütün ürünlerin tam raporunu üye olmadan açabilirsin. Raporu PDF olarak indirmek için ücretsiz bir hesap açman yeterlidir ve kart bilgisi istenmez.</p></details>
         <details><summary>GTİP kodumu bilmiyorum, yine de kullanabilir miyim?</summary><p>Evet, kullanabilirsin. Ürününün adını yazdığında site resmi tarife cetvelinde arama yapar ve eşleşen ürünleri listeler. Birden fazla sonuç çıkarsa kendi ürününü listeden seçersin.</p></details>
@@ -177,28 +129,20 @@
 
     <section class="wrap block" id="hakkinda">
       <div class="about">
+        <h2>İhraçbul hakkında</h2>
         <div>
-          <h2>İhraçbul hakkında</h2>
           <p>İhraçbul, ihracata yeni başlayan ya da yeni pazar arayan küçük ve orta ölçekli firmalar için hazırlandı. Raporlar resmi verilerden otomatik olarak oluşturulur. Aynı ürünü arayan herkes aynı sonucu görür.</p>
           <p>İhraçbul bağımsız bir girişimdir. Birleşmiş Milletler, Dünya Ticaret Örgütü ve T.C. Ticaret Bakanlığı ile bir bağı yoktur. Yalnızca bu kurumların herkese açık verilerini kullanır.</p>
         </div>
         <div class="founder">
           <a class="founder-photo" href="/ekip" data-route aria-label="Simge Solmaz, ekip sayfası"></a>
           <div>
-            <p class="founder-role">Kurucu</p>
             <h3>Simge Solmaz</h3>
-            <p>İhraçbul'un ve Scaffold adlı yazılım şirketinin kurucusudur. Yalova Üniversitesi'nde uluslararası ticaret ve finans okudu ve aynı bölümde yüksek lisans eğitimine devam ediyor. Pazar araştırması, Ar-Ge raporlaması ve veri analizi alanlarında çalıştı. İhraçbul'un hesaplama yöntemini ve yazılımını kendisi geliştiriyor.</p>
+            <p class="founder-role">Kurucu</p>
+            <p>Yalova Üniversitesi'nde uluslararası ticaret ve finans okudu, aynı bölümde yüksek lisans yapıyor. İhraçbul'un hesaplama yöntemini ve yazılımını kendisi geliştiriyor.</p>
             <a class="founder-link" href="/ekip" data-route>Kurucuyu tanı</a>
           </div>
         </div>
-      </div>
-    </section>
-
-    <section class="wrap block" id="kapanis">
-      <div class="closing">
-        <h2>Ürününün en iyi pazarını şimdi öğren.</h2>
-        <p>Bütün raporlar ücretsizdir. Ürününün adını yazman yeterli.</p>
-        <div class="closing-btns"><button type="button" class="go" id="close-search">Ürün ara</button><a class="ghost" href="/rapor/080222" data-hs6="080222">Örnek raporu aç</a></div>
       </div>
     </section>
   </div>
@@ -210,43 +154,29 @@
     <article class="legal team" id="ekip-sayfa">
       <div class="team-photo" role="img" aria-label="Simge Solmaz"></div>
       <div class="team-text">
-        <p class="team-role">Kurucu</p>
-        <h1>Simge<br>Solmaz</h1>
-        <p class="team-bio">İhraçbul'un ve Scaffold'un kurucusudur. Uluslararası ticaret eğitimi aldı ve yazılım geliştiriyor.</p>
-      </div>
-      <div class="team-nums">
-        <div><b>150+</b><span>ülke</span></div>
-        <div><b>5.911</b><span>ürün kodu</span></div>
-        <div><b>6</b><span>ölçüyle skor</span></div>
-        <a class="team-mail" href="mailto:ihracbul@gmail.com">ihracbul@gmail.com</a>
+        <h1>Simge Solmaz</h1>
+        <p class="team-role">İhraçbul'un ve Scaffold'un kurucusu</p>
+        <div class="team-story">
+          <p>Simge Solmaz, İhraçbul'un ve <a href="https://scaffoldtr.dev" target="_blank" rel="noopener">Scaffold</a> adlı yazılım şirketinin kurucusudur. 2024 yılında Yalova Üniversitesi Uluslararası Ticaret ve Finans bölümünden mezun oldu. Aynı bölümde yüksek lisans eğitimine devam ediyor.</p>
+          <p>Öğrencilik yıllarında T.C. Ticaret Bakanlığı'nın dış ticaret eğitimini ve ODTÜ'nün girişimcilik eğitimini tamamladı. 2024 yılında Cumhurbaşkanlığı Ulusal Staj Programı ile Yalova Üniversitesi'nde staj yaptı ve projeler için pazar araştırmaları hazırladı.</p>
+          <p>Sonrasında web ve teknoloji projeleri geliştiren bir şirkette Ar-Ge ve raporlama koordinatörü olarak çalıştı. Bu görevde Teknofest projeleri için fizibilite çalışmaları yaptı, bilimsel kaynakları taradı, veri analizleri hazırladı ve teknik raporları yazdı. Aynı dönemde bir organize sanayi bölgesinde muhasebe alanında görev aldı. Ardından e-ticaret ve yazılım süreçlerinde çalıştı.</p>
+          <p>Bugüne kadar farklı alanlarda yazılım projeleri geliştirdi. Bu projeler arasında otomobil piyasası için bir fiyat analiz platformu, resmi verilere dayanan bir orman yangınları analiz sitesi, restoranlar için bir yönetim sistemi ve çok dilli bir ürün kataloğu bulunuyor. Makine öğrenmesi, veri bilimi ve proje yönetimi alanlarında da eğitim aldı.</p>
+          <p>İhraçbul'u, ihracatçıların hangi ülkeye satış yapacaklarına resmi verilere bakarak karar verebilmesi için kurdu. Dış ticaret eğitimini ve yazılım deneyimini bu sitede bir araya getirdi. Sitenin hesaplama yöntemini ve yazılımını kendisi geliştiriyor.</p>
+        </div>
+        <dl class="team-facts">
+          <div><dt>Eğitim</dt><dd>Yalova Üniversitesi, Uluslararası Ticaret ve Finans (lisans ve yüksek lisans)</dd></div>
+          <div><dt>Girişimler</dt><dd>İhraçbul ve Scaffold</dd></div>
+          <div><dt>Uzmanlık</dt><dd>Dış ticaret, pazar araştırması, veri analizi ve yazılım</dd></div>
+          <div><dt>İletişim</dt><dd><a href="mailto:ihracbul@gmail.com">ihracbul@gmail.com</a></dd></div>
+        </dl>
       </div>
     </article>
-    <section class="legal team-about" data-with="ekip-sayfa">
-      <h2>Hakkında</h2>
-      <div class="team-story">
-        <p>Simge Solmaz, İhraçbul'un ve <a href="https://scaffoldtr.dev" target="_blank" rel="noopener">Scaffold</a> adlı yazılım şirketinin kurucusudur. 2024 yılında Yalova Üniversitesi Uluslararası Ticaret ve Finans bölümünden mezun oldu. Aynı bölümde yüksek lisans eğitimine devam ediyor.</p>
-        <p>Öğrencilik yıllarında T.C. Ticaret Bakanlığı'nın dış ticaret eğitimini ve ODTÜ'nün girişimcilik eğitimini tamamladı. 2024 yılında Cumhurbaşkanlığı Ulusal Staj Programı ile Yalova Üniversitesi'nde staj yaptı ve projeler için pazar araştırmaları hazırladı.</p>
-        <p>Sonrasında web ve teknoloji projeleri geliştiren bir şirkette Ar-Ge ve raporlama koordinatörü olarak çalıştı. Bu görevde Teknofest projeleri için fizibilite çalışmaları yaptı, bilimsel kaynakları taradı, veri analizleri hazırladı ve teknik raporları yazdı. Aynı dönemde bir organize sanayi bölgesinde muhasebe alanında görev aldı. Ardından e-ticaret ve yazılım süreçlerinde çalıştı.</p>
-        <p>Bugüne kadar farklı alanlarda yazılım projeleri geliştirdi. Bu projeler arasında otomobil piyasası için bir fiyat analiz platformu, resmi verilere dayanan bir orman yangınları analiz sitesi, restoranlar için bir yönetim sistemi ve çok dilli bir ürün kataloğu bulunuyor. Makine öğrenmesi, veri bilimi ve proje yönetimi alanlarında da eğitim aldı.</p>
-        <p>İhraçbul'u, ihracatçıların hangi ülkeye satış yapacaklarına resmi verilere bakarak karar verebilmesi için kurdu. Dış ticaret eğitimini ve yazılım deneyimini bu sitede bir araya getirdi. Sitenin hesaplama yöntemini ve yazılımını kendisi geliştiriyor.</p>
-      </div>
-      <dl class="team-facts">
-        <div><dt>Eğitim</dt><dd>Yalova Üniversitesi, Uluslararası Ticaret ve Finans (lisans ve yüksek lisans)</dd></div>
-        <div><dt>Girişimler</dt><dd>İhraçbul ve Scaffold</dd></div>
-        <div><dt>Uzmanlık</dt><dd>Dış ticaret, pazar araştırması, veri analizi ve yazılım</dd></div>
-      </dl>
-    </section>
 
     <section class="legal auth" id="giris-sayfa">
       <div class="auth-side">
-        <p class="team-role">Hesap</p>
-        <h1>Raporunu PDF olarak indir.</h1>
-        <p>Bütün raporları üye olmadan inceleyebilirsin. Hesap açtığında raporları PDF olarak indirip ekibinle ve iş ortaklarınla paylaşabilirsin.</p>
-        <ul id="auth-perks">
-          <li>Hesap açmak ücretsizdir.</li>
-          <li>Kart bilgisi istenmez.</li>
-          <li>Bütün ürünlerin raporunu PDF olarak indirebilirsin.</li>
-        </ul>
+        <h1>Raporunu PDF olarak indir</h1>
+        <p>Bütün raporları üye olmadan inceleyebilirsin. Hesap açtığında raporları PDF olarak indirip ekibinle ve iş ortaklarınla paylaşabilirsin. Hesap açmak ücretsizdir ve kart bilgisi istenmez.</p>
+        <figure><img src="/static/pdf-ornek.png?v=1" width="1280" height="900" alt="İç fındık raporunun PDF kapağı ve ilk pazar sayfası"><figcaption>İç fındık raporunun kapağı ve ilk pazar sayfası</figcaption></figure>
       </div>
       <div class="auth-main">
         <div class="auth-tabs" role="tablist">
@@ -277,7 +207,6 @@
     </section>
 
     <article class="legal" id="gizlilik-sayfa">
-      <p class="eyebrow">Yasal</p>
       <h1>Gizlilik ve kişisel veriler</h1>
       <p class="muted">Son güncelleme: 23 Aralık 2026</p>
 
@@ -294,7 +223,7 @@
         <li><b>Haber listesi.</b> Site daha önce ücretli paket duyurusu için e-posta adresi topluyordu. Bu liste artık yeni kayıt almaz. Listedeki adresler başka bir amaçla kullanılmaz ve istersen silinir.</li>
         <li><b>Hesap bilgileri.</b> Hesap açtığında adın, varsa firma adın, e-posta adresin ve şifren kaydedilir. Şifren açık halde saklanmaz, yalnızca geri çözülemeyen bir özeti tutulur. Bu bilgiler hesabını tanımak ve giriş yapabilmeni sağlamak için kullanılır.</li>
         <li><b>Giriş bağlantısı.</b> Şifreni unuttuğunda e-postana tek kullanımlık bir giriş bağlantısı gönderilir. Bağlantı 20 dakika sonra geçersiz olur.</li>
-        <li><b>Cihazında saklanan oturum.</b> Giriş yaptığında tarayıcında imzalı bir oturum bilgisi saklanır. Bu bilgide e-posta adresin, adın ve varsa firma adın bulunur. Seçtiğin görünüm (karanlık ya da aydınlık) de tarayıcında saklanır. Çıkış yaparak ya da tarayıcının site verilerini silerek bu bilgiyi kaldırabilirsin.</li>
+        <li><b>Cihazında saklanan oturum.</b> Giriş yaptığında tarayıcında imzalı bir oturum bilgisi saklanır. Bu bilgide e-posta adresin, adın ve varsa firma adın bulunur. Seçtiğin görünüm (aydınlık ya da karanlık) de tarayıcında saklanır. Çıkış yaparak ya da tarayıcının site verilerini silerek bu bilgiyi kaldırabilirsin.</li>
       </ul>
 
       <h2>Ödeme bilgileri</h2>
@@ -312,7 +241,6 @@
 
 
     <article class="legal" id="kosullar-sayfa">
-      <p class="eyebrow">Yasal</p>
       <h1>Kullanım koşulları</h1>
       <p class="muted">Son güncelleme: 23 Aralık 2026</p>
 
@@ -386,7 +314,6 @@
     </div>
   </div>
   <div class="co co-done" id="lg-sent" hidden>
-    <div class="check" aria-hidden="true">✓</div>
     <h2>E-postanı kontrol et</h2>
     <p class="muted" id="lg-sent-text"></p>
     <a class="go wide" id="lg-demo" hidden>Giriş bağlantısını aç (demo)</a>
@@ -417,6 +344,7 @@
 
 <div id="print-doc" aria-hidden="true"></div>
 
+<script src="/static/harita.js"></script>
 <script src="/static/belge.js"></script>
 <script src="/static/app.js"></script>
 </body>

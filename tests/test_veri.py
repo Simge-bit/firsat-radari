@@ -1,5 +1,6 @@
 """Veri dosyalarının bütünlüğü ve arama isabeti. Çalıştırma: python3 -m unittest discover tests"""
 
+import datetime
 import json
 import re
 import unittest
@@ -52,6 +53,13 @@ class Dosyalar(unittest.TestCase):
         dated = [fair for fair in fairs if re.fullmatch(r"\d{4}-\d{2}-\d{2}", fair["baslangic"])]
         self.assertGreater(len(dated) / len(fairs), 0.99)
         self.assertTrue(all(fair["bitis"] >= fair["baslangic"] for fair in dated))
+        self.assertFalse([fair for fair in dated if int(fair["bitis"][:4]) - int(fair["baslangic"][:4]) > 1])
+
+    def test_biten_fuar_gosterilmez(self):
+        from radar import giris
+        today = datetime.date.today().isoformat()
+        shown = [fair for iso2 in load("fuarlar.json") for hs6 in ("080222", "570242", "251512") for fair in giris.fairs(iso2, hs6)]
+        self.assertTrue(all(fair["bitis"] >= today for fair in shown))
 
     def test_eski_ulke_kodu_kalmamis(self):
         for name in ("fuarlar.json", "musavirlikler.json"):

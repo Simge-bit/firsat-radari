@@ -43,8 +43,9 @@ const nameOf = (row) => countryName(row.iso2, row.country);
 const isoTag = (iso2) => `<span class="iso">${/^[A-Z]{2}$/.test(iso2 || "") ? iso2 : ""}</span>`;
 const confidenceLabel = (kappa) => (kappa >= 0.7 ? "Yüksek" : "Orta");
 // Yön hem renkle hem okla gösterilir.
-const growthCell = (g) => `<span class="${g >= 0 ? "up" : "down"}">${g >= 0 ? "▲" : "▼"} ${esc(pct(Math.abs(g)))}</span>`;
-const scoreCell = (score) => `<span class="score">${num(score, 0)}<i><b style="width:${score}%"></b></i></span>`;
+const growthCell = (g) => `<span class="${g >= 0 ? "up" : "down"}">${g >= 0 ? "+" : "-"}${esc(pct(Math.abs(g)))}</span>`;
+// Skor çubuğu, ülkenin haritadaki rengiyle aynı basamakta boyanır.
+const scoreCell = (score, step) => `<span class="score">${num(score, 0)}<i><b class="k${step}" style="width:${score}%"></b></i></span>`;
 // İthal ettiği ürünün en az yarısı kadarını ihraç eden ülke: üretici ya da aktarma merkezi. Rozet yalnızca
 // ihracatı ithalatını yakalayan (net ihracatçı) ülkelerde gösterilir; arası yalnızca değerlendirmede anılır.
 const isHub = (row) => row.reexport >= 0.5;
@@ -88,6 +89,7 @@ function renderAccount() {
 /* ---------- Rapor ---------- */
 
 let current = null;                       // ekrandaki rapor
+let wanted = "";                          // ana sayfadaki haritada tıklanan ülke; rapor o ülke seçili açılır
 let sort = { key: "score", dir: -1 };
 let showAll = false;
 let selected = null;                      // sağ panelde detayı gösterilen ülke kodu
@@ -118,20 +120,21 @@ function hbar(label, share, text, cls = "") {
 
 // Ülke detayının pazara giriş ve vergi parçaları: { limits, duty, entry }. Hangi sekmede duracaklarına renderDetail karar verir.
 function entryParts(row) {
-  const now = today(), link = requirementsLink(row, current.hs6);
+  const link = requirementsLink(row, current.hs6);
   const offices = row.offices.length
     ? `<ul class="contacts">${row.offices.map((office) => `<li><span>${esc(office.sehir)}</span><a href="mailto:${esc(office.eposta)}">${esc(office.eposta)}</a></li>`).join("")}</ul>
        <a class="ghost wide" href="${esc(importerRequestLink(row.offices[0], row, current))}">İthalatçı listesi iste</a>
        <div class="sub">Düğmeye bastığında hazır bir e-posta açılır. Bu e-postayla müşavirlikten ürününü ithal eden firmaların listesini isteyebilirsin.</div>`
     : '<div class="sub">Bu ülkede Ticaret Bakanlığı\'nın müşavirliği ya da ataşeliği bulunmuyor.</div>';
-  const fairs = row.fairs.length
-    ? `<ul class="fairs">${row.fairs.map((fair) => `<li class="${fair.bitis < now ? "past" : ""}"><b>${esc(fair.ad)}</b>
-        <span>${esc(fair.sehir)} · ${esc(fairDates(fair))}${fair.bitis < now ? " · geçti" : ""}</span><small>${esc(shorten(fair.konu.toLocaleLowerCase("tr-TR"), 70))}</small></li>`).join("")}</ul>`
-    : '<div class="sub">Bu ülkede ürününün sektörüne uygun destekli bir fuar bulunamadı.</div>';
+  const upcoming = upcomingFairs(row);
+  const fairs = upcoming.length
+    ? `<ul class="fairs">${upcoming.map((fair) => `<li><b>${esc(fair.ad)}</b>
+        <span>${esc(fair.sehir)}, ${esc(fairDates(fair))}</span><small>${esc(shorten(fair.konu.toLocaleLowerCase("tr-TR"), 70))}</small></li>`).join("")}</ul>`
+    : '<div class="sub">Bakanlığın listesinde bu ülke ve ürünün için yaklaşan bir fuar yok. 2027 listesi yıl içinde genişliyor.</div>';
   const limits = row.restrictions.length ? `<div class="d-sec"><h3>Bildirilen ithalat kısıtlaması <span>DTÖ</span></h3>
       <ul class="reqs limits">${row.restrictions.map((item) => `<li><b>${esc(item.tur.map((kind) => RESTRICTION_KINDS[kind]).join(", "))}</b><p>${esc(item.metin_tr || shorten(item.metin, 260))}${item.genis ? " <em>Geniş bir ürün grubunu kapsıyor.</em>" : ""}</p>
         ${item.metin_tr ? `<small>Özgün ifade: ${esc(shorten(item.metin, 200))}</small>` : ""}
-        ${item.belge ? `<a href="${esc(item.belge)}" target="_blank" rel="noopener">DTÖ bildirimi ↗</a>` : ""}</li>`).join("")}</ul>
+        ${item.belge ? `<a href="${esc(item.belge)}" target="_blank" rel="noopener">DTÖ bildirimi</a>` : ""}</li>`).join("")}</ul>
       </div>` : "";
   const duty = dutyInfo(row);
   const duties = duty
@@ -140,12 +143,12 @@ function entryParts(row) {
     : '<div class="sub">Bu ülke için yüzde olarak belirlenmiş bir vergi oranı bulunamadı. Vergi kilo başına hesaplanıyor olabilir ya da ülke oranını bildirmemiş olabilir.</div>';
   return { limits, duty: `<div class="d-sec"><h3>Gümrük vergisi <span>${duty ? "DTÖ, " + duty.year : "DTÖ"}</span></h3>${duties}</div>`,
     entry: `<div class="d-sec"><h3>Ticaret Müşavirliği <span>T.C. Ticaret Bakanlığı</span></h3>${offices}</div>
-    <div class="d-sec"><h3>İlgili destekli fuarlar <span>2026</span></h3>${fairs}</div>
+    <div class="d-sec"><h3>Yaklaşan destekli fuarlar <span>T.C. Ticaret Bakanlığı</span></h3>${fairs}</div>
     <div class="d-sec"><h3>Olası şartlar <span>kontrol listesi</span></h3>
       ${row.requirements.length ? `<ul class="reqs">${row.requirements.map((item) => `<li><b>${esc(item.baslik)}</b><p>${esc(item.metin)}</p>
-        <a href="${esc(item.url)}" target="_blank" rel="noopener">${esc(item.kurum)} ↗</a></li>`).join("")}</ul>`
+        <a href="${esc(item.url)}" target="_blank" rel="noopener">${esc(item.kurum)}</a></li>`).join("")}</ul>`
         : '<div class="sub">Bu ülke için hazır bir şart listemiz bulunmuyor. Şartları Ticaret Müşavirliği\'nden öğrenebilirsin.</div>'}
-      ${link ? `<a class="ghost wide" href="${esc(link)}" target="_blank" rel="noopener">Bu ürünün resmi AB şartlarını gör ↗</a>` : ""}
+      ${link ? `<a class="ghost wide" href="${esc(link)}" target="_blank" rel="noopener">Bu ürünün resmi AB şartlarını gör</a>` : ""}
     </div>` };
 }
 
@@ -180,7 +183,7 @@ function renderDetail() {
   const alert = row.restrictions.some((item) => !item.genis);
   $("detail").innerHTML = `
     <div class="d-head">
-      <div class="name">${esc(nameOf(row))}<small>${row.rank}. sıra · ${esc(million(row.imports))} pazar · ${growthCell(row.G_raw)}</small></div>
+      <div class="name">${esc(nameOf(row))}<small>${row.rank}. sıra, ${esc(million(row.imports))} ithalat, ${growthCell(row.G_raw)}</small></div>
       <div class="big">${row.blocked ? "–" : num(row.score, 0)}<small>Skor</small></div>
     </div>
     <div class="d-tabs" role="tablist" aria-label="Ülke detayı">${DETAIL_TABS.map(([key, label]) =>
@@ -195,23 +198,24 @@ const COLUMNS = [
   { key: "tr_share", label: "Türkiye payı", cls: "col-share" },
 ];
 
-const rowHtml = (row) => `
+const rowHtml = (row, step) => `
     <tr class="row${row.code === selected ? " selected" : ""}" data-code="${row.code}" tabindex="0" aria-selected="${row.code === selected}">
       <td>${row.rank}</td>
       <td>${isoTag(row.iso2)}${esc(nameOf(row))}${row.blocked ? '<span class="badge stop">Ticaret durdu</span>' : isNetExporter(row) ? '<span class="badge">Net ihracatçı</span>' : ""}</td>
-      <td>${row.blocked ? '<span class="score">–</span>' : scoreCell(row.score)}</td><td>${esc(num(row.imports / 1e6))}</td><td>${growthCell(row.G_raw)}</td>
+      <td>${row.blocked ? '<span class="score">–</span>' : scoreCell(row.score, step.get(row.code))}</td><td>${esc(num(row.imports / 1e6))}</td><td>${growthCell(row.G_raw)}</td>
       <td class="col-share">${esc(pct(row.tr_share))}</td><td class="col-conf">${confidenceLabel(row.kappa)}</td></tr>`;
 
 function renderTable() {
   const rows = [...current.rows].sort((a, b) => sort.dir * (a[sort.key] - b[sort.key]));
   const visible = showAll ? rows : rows.slice(0, VISIBLE_ROWS);
+  const { step } = classify(current.rows, "score");
   const head = COLUMNS.map((column) => {
     const sorted = sort.key === column.key ? ` aria-sort="${sort.dir < 0 ? "descending" : "ascending"}"` : "";
     return `<th class="${column.cls || ""}"${sorted}><button type="button" data-sort="${column.key}">${column.label}</button></th>`;
   }).join("");
   $("markets").innerHTML = `<div class="scroll"><table class="grid">
       <thead><tr><th>#</th><th>Ülke</th>${head}<th class="col-conf">Veri güveni</th></tr></thead>
-      <tbody>${visible.map(rowHtml).join("")}</tbody></table></div>
+      <tbody>${visible.map((row) => rowHtml(row, step)).join("")}</tbody></table></div>
     ${rows.length > VISIBLE_ROWS ? `<button type="button" class="more" id="more">${showAll ? "İlk " + VISIBLE_ROWS + " ülkeyi göster" : "Tüm " + rows.length + " ülkeyi göster"}</button>` : ""}`;
 }
 
@@ -219,6 +223,7 @@ function select(code, fromKeyboard = false) {
   selected = code;
   renderTable();
   renderDetail();
+  markMap($("report-map"), current.rows.find((row) => row.code === code).iso2);
   document.querySelectorAll(".pick").forEach((pick) => pick.classList.toggle("selected", Number(pick.dataset.code) === code));
   if (fromKeyboard) {
     const row = document.querySelector(`tr.row[data-code="${code}"]`);
@@ -234,7 +239,9 @@ function renderReport(report) {
   current = report;
   sort = { key: "score", dir: -1 };
   showAll = false;
-  selected = rows[0].code;
+  const asked = rows.find((row) => row.iso2 && row.iso2 === wanted);
+  wanted = "";
+  selected = (asked || rows[0]).code;
 
   const labels = path ? productLabels(path) : { title: report.product || dotted(report.hs6), sub: "" };
   const count = rows.length;
@@ -246,27 +253,24 @@ function renderReport(report) {
   const biggest = tradable.reduce((a, b) => (b.imports > a.imports ? b : a));
   const fastest = tradable.reduce((a, b) => (b.G > a.G ? b : a));
   const group = report.growth_basis ? report.growth_basis.slice(0, 2) + "." + report.growth_basis.slice(2) : "";
-  const picks = Array.from({ length: Math.min(3, count) }, (_, index) => rows[index]).map((row, index) => `
-    <button type="button" class="panel pick${index === 0 ? " selected" : ""}" data-code="${row.code}">
-      <span class="pick-top"><span class="order">${index + 1}</span><span class="country">${esc(nameOf(row))}</span>
-        <span class="big">${num(row.score, 0)}<small>skor</small></span></span>
-      <p class="why">${esc(whyText(row))}</p>
-      <dl><dt>Pazar</dt><dd>${esc(million(row.imports))}</dd>
-        <dt>Büyüme</dt><dd>${growthCell(row.G_raw)}</dd>
-        <dt>Türkiye payı</dt><dd>${esc(pct(row.tr_share))}</dd></dl></button>`).join("");
+  const picks = rows.slice(0, 3).map((row, index) => `
+    <button type="button" class="pick${row.code === selected ? " selected" : ""}" data-code="${row.code}">
+      <span class="pick-top"><span class="order">${index + 1}</span><span class="country">${esc(nameOf(row))}</span><span class="big">${num(row.score, 0)}</span></span>
+      <span class="why">${esc(whyText(row))}</span>
+      <span class="facts">${esc(million(row.imports))} ithalat, Türkiye'nin payı ${esc(pct(row.tr_share))}</span></button>`).join("");
 
-  const insightPanel = `<section class="panel insights">
-      <div class="panel-head"><b>Öne çıkanlar</b><span class="count">Veriden hesaplanan değerlendirme</span></div>
+  const insightPanel = `<section class="insights">
+      <h2>Öne çıkanlar</h2>
       <div class="insight-grid">${summaryInsights(report).map((item) => `<div><h3>${item.title}</h3><p>${esc(item.text)}</p></div>`).join("")}</div>
     </section>`;
 
-  document.title = shorten(labels.title, 50) + " · İhraçbul";
+  document.title = shorten(labels.title, 50) + " | İhraçbul";
   $("report").innerHTML = `
     <div class="rhead">
       <div>
-        <div class="tags"><span class="tag hs">${esc(dotted(report.hs6))}</span><span class="tag">Veri yılı ${report.t0}</span><span class="tag">${count} ülke</span></div>
         <h1>${esc(shorten(labels.title, 120))}</h1>
         ${labels.sub ? `<p class="path">${esc(labels.sub)}</p>` : ""}
+        <p class="meta"><span>GTİP ${esc(dotted(report.hs6))}</span><span>Veri yılı ${report.t0}</span><span>${count} ülke</span></p>
       </div>
       <div class="actions">
         <button type="button" class="ghost" id="copy">Bağlantıyı kopyala</button>
@@ -277,23 +281,26 @@ function renderReport(report) {
       <div><span>Aday pazarların ithalatı</span><b>${esc(million(total))}</b><small>${candidates} aday pazarın toplamı</small></div>
       <div><span>Türkiye'nin payı</span><b>${esc(pct(total ? fromTurkiye / total : 0))}</b><small>${esc(million(fromTurkiye))} ihracat</small></div>
       <div><span>En büyük pazar</span><b>${esc(nameOf(biggest))}</b><small>${esc(million(biggest.imports))}</small></div>
-      <div><span>En güçlü büyüme</span><b>${esc(nameOf(fastest))}</b><small>yılda ${esc(pct(fastest.G_raw))}</small></div>
+      <div><span>En güçlü büyüme</span><b>${esc(nameOf(fastest))}</b><small>yılda ortalama ${esc(pct(fastest.G_raw))}</small></div>
     </div>
-    <div class="picks">${picks}</div>
-    ${insightPanel}
+    <div class="overview">
+      <div class="map" id="report-map"></div>
+      <div class="picks"><h2>En uygun üç pazar</h2>${picks}</div>
+    </div>
     <div class="board">
       <section class="panel">
-        <div class="panel-head"><b>Tüm pazarlar</b><span class="count">Detayları görmek için satıra, sıralamak için başlığa tıkla</span></div>
+        <div class="panel-head"><b>Tüm pazarlar</b><span class="count">Başlığa tıkladığında tablo ve harita o ölçüye göre değişir</span></div>
         <div id="markets"></div>
       </section>
       <aside class="panel" id="detail" aria-live="polite"></aside>
     </div>
-    <section class="panel insights steps">
-      <div class="panel-head"><b>Sonraki adımlar</b><span class="count">${esc(nameOf(rows[0]))} için yol haritası</span></div>
-      <div class="insight-grid">${nextSteps(report).map((item, index) => `<div><h3><i>${index + 1}</i>${item.title}</h3><p>${esc(item.text)}</p></div>`).join("")}</div>
+    ${insightPanel}
+    <section class="insights steps">
+      <h2>Sonraki adımlar</h2>
+      <div class="insight-grid">${nextSteps(report).map((item) => `<div><h3>${item.title}</h3><p>${esc(item.text)}</p></div>`).join("")}</div>
     </section>
-    <div class="panel reading">
-      <h3>Raporu okurken</h3>
+    <div class="reading">
+      <h2>Raporu okurken</h2>
       <ul>
         <li>Skor, bu ürün için ülkelerin birbirine göre sırasını gösterir. Farklı ürünlerin skorları birbiriyle karşılaştırılamaz.</li>
         <li>İthalatı ${esc(million(report.m_min))} değerinin altında kalan pazarlar listeye alınmadı.</li>
@@ -307,12 +314,26 @@ function renderReport(report) {
     </div>`;
   renderTable();
   renderDetail();
+  drawReportMap();
+  if (asked) $("detail").scrollIntoView({ block: "center" });
+}
+
+// Rapor haritası tablonun sıralandığı ölçüye göre boyanır.
+async function drawReportMap() {
+  const report = current;
+  try { await loadWorld(); } catch (error) { return; }          // harita gelmezse tablo yeterlidir
+  if (current !== report || !$("report-map")) return;
+  paintMap($("report-map"), report.rows, sort.key);
+  markMap($("report-map"), report.rows.find((row) => row.code === selected).iso2);
 }
 
 $("report").addEventListener("click", (event) => {
+  const land = event.target.closest(".land.listed");
+  if (land) return select(current.rows.find((row) => row.iso2 === land.dataset.iso).code);
   const sorter = event.target.closest("[data-sort]");
   if (sorter) {
     sort = { key: sorter.dataset.sort, dir: sort.key === sorter.dataset.sort ? -sort.dir : -1 };
+    drawReportMap();
     return renderTable();
   }
   if (event.target.closest("#more")) { showAll = !showAll; return renderTable(); }
@@ -573,7 +594,7 @@ function route() {
   if (match) return load(match[1]);
   loadId++;
   current = null;
-  document.title = legal ? legal.title + " · İhraçbul" : TITLE;
+  document.title = legal ? legal.title + " | İhraçbul" : TITLE;
   document.body.classList.remove("loading");
   $("go").disabled = false;
   $("status").textContent = "";
@@ -607,6 +628,8 @@ const postJson = (path, body) => fetch(path, { method: "POST", headers: { "Conte
 
 const input = $("gtip"), suggest = $("suggest");
 let suggestions = [], active = -1, searchId = 0;
+// Kutu darsa kısa ipucu yazılır, yazı kırpılmasın.
+new ResizeObserver(() => { input.placeholder = input.clientWidth >= 290 ? "Ürün adı ya da GTİP kodu" : "Ürün ya da GTİP"; }).observe(input);
 
 // Sunucuya ulaşılamazsa null döner (boş liste "eşleşme yok" demektir).
 async function fetchSuggestions(query) {
@@ -689,217 +712,162 @@ $("form").addEventListener("submit", (event) => {
   submit(input.value.trim());
 });
 
-/* ---------- Ana sayfa kapağı: örnek ürünler, şerit ve dünya haritası ---------- */
+/* ---------- Ana sayfa: örnek ürünlerin haritası, tablosu ve rapor kesiti ---------- */
 
-// Kapak tek bir ürüne bağlı değildir: bu örnekler arasında kendiliğinden döner.
 const SAMPLES = [
-  { hs6: "080222", name: "İç fındık", kesit: true },     // ana sayfadaki rapor kesitinin ürünü (server.py SHEET_SAMPLE)
+  { hs6: "080222", name: "İç fındık", kesit: true },     // rapor kesitinin ve skor hesabının ürünü (server.py SHEET_SAMPLE)
   { hs6: "570242", name: "Makine halısı" },
   { hs6: "150920", name: "Sızma zeytinyağı" },
   { hs6: "251512", name: "Blok mermer" },
 ];
-const SAMPLE_INTERVAL = 7000;             // ms; fare panelin üzerindeyken durur
-const MAP_HOME = "TR";
-const MAP_ARCS = 7;                       // haritada hat çizilen pazar sayısı
-const MAP_LABELS = 4;                     // adı yazılan pazar sayısı (kalabalık olmasın)
-let previewLoaded = false, sampleIndex = 0, sampleTimer = null, mapData = null;
+const SAMPLE_INTERVAL = 9000;             // ms; ziyaretçi masaya dokunana kadar örnekler kendiliğinden değişir
+const SAMPLE_ROWS = 10;
+const CALM = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+let previewLoaded = false, sampleIndex = -1, sampleTimer = null;
 
-// Seçili örneğin öne çıkan pazarlarına Türkiye'den uzanan hatlar.
-// Dar ekranda harita hatların kapladığı bölgeye yakınlaştırılır; yazı boyutu ekranda hep okunur kalacak şekilde ölçeklenir.
-function drawArcs(rows) {
-  if (!mapData) return;
-  const svg = document.querySelector("#worldmap svg"), home = mapData.centroids[MAP_HOME];
-  const targets = rows.filter((row) => mapData.centroids[row.iso2]).slice(0, MAP_ARCS);
-  const points = [home].concat(targets.map((row) => mapData.centroids[row.iso2]));
-
-  let view = [0, 0, mapData.w, mapData.h];
-  if (window.matchMedia("(max-width: 900px)").matches) {
-    const xs = points.map(([x]) => x), ys = points.map(([, y]) => y);
-    let x1 = Math.min(...xs) - 70, x2 = Math.max(...xs) + 70, y1 = Math.min(...ys) - 45, y2 = Math.max(...ys) + 30;
-    // Çok basık ya da çok dar bir kesit olmasın: en az 1,35 genişlik/yükseklik oranı korunur.
-    const centreY = (y1 + y2) / 2, height = Math.max(y2 - y1, (x2 - x1) / 1.35);
-    y1 = centreY - height / 2; y2 = centreY + height / 2;
-    view = [Math.max(0, x1), Math.max(0, y1), Math.min(mapData.w, x2) - Math.max(0, x1), Math.min(mapData.h, y2) - Math.max(0, y1)];
-  }
-  svg.setAttribute("viewBox", view.join(" "));
-  const unit = view[2] / (svg.clientWidth || 1);          // 1 ekran pikseli kaç harita birimi
-  const font = Math.max(9, 11 * unit), mark = Math.max(1, unit);
-  svg.style.setProperty("--map-font", font + "px");
-  svg.style.setProperty("--map-mark", mark);
-
-  // Etiketler ne birbirinin ne de ülke işaretlerinin üstüne binsin: önce işaretlerin yeri ayrılır,
-  // sonra her etiket için işaretin iki yanında, yukarıdan aşağıya boş bir yer aranır.
-  const placed = points.map(([x, y]) => ({ x1: x - 4 * mark, x2: x + 4 * mark, y1: y - 4 * mark, y2: y + 4 * mark }));
-  const place = (x, y, text, preferEnd) => {
-    const width = text.length * font * 0.58, gap = 6 * mark;
-    for (const end of [preferEnd, !preferEnd]) {
-      for (const dy of [font * 0.35, -font * 0.75, font * 1.4, -font * 1.8, font * 2.5, -font * 2.9]) {
-        const left = end ? x - gap - width : x + gap;
-        const box = { x1: left, x2: left + width, y1: y + dy - font, y2: y + dy };
-        if (!placed.some((other) => box.x1 < other.x2 && box.x2 > other.x1 && box.y1 < other.y2 && box.y2 > other.y1)) {
-          placed.push(box);
-          return { x: end ? x - gap : x + gap, y: y + dy, end };
-        }
-      }
-    }
-    return { x: preferEnd ? x - gap : x + gap, y: y + font * 0.35, end: preferEnd };
-  };
-  placed.push({ x1: home[0] + 6 * mark, x2: home[0] + 6 * mark + 7 * font * 0.58, y1: home[1] + 16 * mark - font, y2: home[1] + 16 * mark });
-
-  document.querySelector("#worldmap .map-arcs").innerHTML = targets.map((row, index) => {
-    const [x, y] = mapData.centroids[row.iso2];
-    const lift = Math.hypot(x - home[0], y - home[1]) * 0.16;
-    const path = `M${home[0]},${home[1]} Q${(home[0] + x) / 2},${Math.min(home[1], y) - lift} ${x},${y}`;
-    const delay = (index * 0.12).toFixed(2), left = x < home[0];
-    const label = index < MAP_LABELS ? nameOf(row) : "";
-    const spot = label ? place(x, y, label, left) : null;
-    return `<path id="arc${index}" class="map-arc${index >= MAP_LABELS ? " dim" : ""}" pathLength="1" d="${path}" style="animation-delay:${delay}s"/>
-      <circle class="map-pulse" r="${1.5 * mark}"><animateMotion dur="${(3.2 + index * 0.35).toFixed(2)}s" begin="${delay}s" repeatCount="indefinite"><mpath href="#arc${index}"/></animateMotion></circle>
-      <circle class="map-end" cx="${x}" cy="${y}" r="${2.6 * mark}"/>
-      ${spot ? `<text class="map-label" x="${spot.x}" y="${spot.y}" text-anchor="${spot.end ? "end" : "start"}">${esc(label)}</text>` : ""}`;
-  }).join("");
-  const homeLabel = document.querySelector("#worldmap .map-home-label");
-  homeLabel.setAttribute("x", home[0] + 6 * mark);
-  homeLabel.setAttribute("y", home[1] + 16 * mark);
-  document.querySelector("#worldmap .map-home").setAttribute("r", 3.4 * mark);
-  document.querySelector("#worldmap .map-ring").setAttribute("r", 6 * mark);
-}
-
-// Noktalı dünya haritasının sabit kısmı bir kez çizilir; hatlar örnek değiştikçe yenilenir.
-async function drawMap() {
-  const response = await fetch("/static/dunya.json");
-  if (!response.ok) return;
-  mapData = await response.json();
-  const home = mapData.centroids[MAP_HOME], radius = 0.7;
-  const dots = mapData.dots.map(([x, y]) => `M${x - radius},${y}a${radius},${radius} 0 1,0 ${2 * radius},0a${radius},${radius} 0 1,0 ${-2 * radius},0`).join("");
-  $("worldmap").innerHTML = `<svg viewBox="0 0 ${mapData.w} ${mapData.h}" role="img" aria-label="Türkiye'den öne çıkan pazarlara ticaret hatları">
-    <path class="map-dots" d="${dots}"/><g class="map-arcs"></g>
-    <circle class="map-ring" cx="${home[0]}" cy="${home[1]}" r="6"/><circle class="map-home" cx="${home[0]}" cy="${home[1]}" r="3.4"/>
-    <text class="map-label map-home-label" x="${home[0] + 6}" y="${home[1] + 11}">Türkiye</text></svg>`;
+function renderTabs() {
+  $("sample-tabs").innerHTML = SAMPLES.map((sample, index) =>
+    `<button type="button" data-sample="${index}" aria-pressed="${index === sampleIndex}"${sample.rows ? "" : " disabled"}>${esc(sample.name)}</button>`).join("");
 }
 
 function showSample(index) {
-  const loaded = SAMPLES.filter((sample) => sample.rows);
-  if (!loaded.length) return;
-  sampleIndex = (index + SAMPLES.length) % SAMPLES.length;
-  // Henüz yüklenmemiş örnek atlanır.
-  while (!SAMPLES[sampleIndex].rows) sampleIndex = (sampleIndex + 1) % SAMPLES.length;
-  const sample = SAMPLES[sampleIndex];
-  $("sample-name").textContent = sample.name;
+  const sample = SAMPLES[index];
+  if (!sample.rows) return;
+  sampleIndex = index;
+  renderTabs();
   $("sample-link").href = "/rapor/" + sample.hs6;
-  $("preview-list").innerHTML = sample.rows.slice(0, 5).map((row, position) => `<li><span>${position + 1}</span><b>${esc(nameOf(row))}</b>
-    <em>${num(row.score, 0)}</em><small>${growthCell(row.G_raw)}</small></li>`).join("");
-  $("sample-dots").innerHTML = SAMPLES.map((item, position) => `<button type="button" data-sample="${position}" aria-pressed="${position === sampleIndex}"
-    aria-label="${esc(item.name)}" title="${esc(item.name)}"${item.rows ? "" : " disabled"}></button>`).join("");
-  $("preview").hidden = false;
-  $("worldmap").classList.add("switching");
-  setTimeout(() => { drawArcs(sample.rows); $("worldmap").classList.remove("switching"); }, 220);
+  $("sample-link").textContent = `${sample.rows.length} ülkelik raporun tamamını aç`;
+  const { step } = classify(sample.rows, "score"), body = $("preview-list");
+  // Satırlar yerinde durur, yalnızca içleri değişir; böylece skor çubukları eski uzunluğundan yenisine kayar.
+  while (body.rows.length < SAMPLE_ROWS) {
+    body.insertRow().innerHTML = '<td></td><td></td><td><span class="score"><span></span><i><b style="width:0"></b></i></span></td><td></td><td></td>';
+  }
+  void body.offsetWidth;
+  [...body.rows].forEach((line, position) => {
+    const row = sample.rows[position];
+    line.hidden = !row || row.blocked;
+    if (line.hidden) return;
+    line.className = "row";
+    line.dataset.iso = row.iso2 || "";
+    const [rank, country, score, imports, growth] = line.cells, bar = score.querySelector("b");
+    rank.textContent = position + 1;
+    country.textContent = nameOf(row);
+    score.querySelector("span span").textContent = num(row.score, 0);
+    bar.className = "k" + step.get(row.code);
+    bar.style.width = row.score + "%";
+    imports.textContent = num(row.imports / 1e6);
+    growth.innerHTML = growthCell(row.G_raw);
+  });
+  $("sample-source").textContent = `GTİP ${dotted(sample.hs6)}, ${sample.t0} yılı ithalat verisi. Kaynak UN Comtrade ve Dünya Ticaret Örgütü. Ayrıntısını görmek istediğin ülkeye tıkla.`;
+  paintMap($("worldmap"), sample.rows, "score");
 }
 
-// Üst şerit: TCMB döviz alış kurları. Kurlar günde bir kez yayımlandığı için tarihiyle gösterilir.
-let tickerHasRates = false;
-
+// Üstteki kur satırı. Kurlar iki dakikada bir yenilenir.
 async function loadRates() {
   try {
     const response = await fetch("/api/doviz");
-    if (!response.ok) return;
+    if (!response.ok) throw new Error("kur");
     const data = await response.json();
     // Kur değişimi küçük olduğu için iki ondalıkla gösterilir.
-    const change = (rate) => `<span class="${rate >= 0 ? "up" : "down"}">${rate >= 0 ? "▲" : "▼"} %${num(Math.abs(rate) * 100, 2)}</span>`;
-    const body = (rate) => `<b>${rate.kod}/TRY</b><em>${num(rate.alis, 4)}</em>${rate.degisim === null ? "" : change(rate.degisim)}`;
-    const track = $("ticker-track");
-    if (tickerHasRates && track.querySelectorAll("[data-kod]").length === data.kurlar.length * 2) {
-      // Yenilemede şerit baştan başlamasın diye yalnızca rakamlar değiştirilir.
-      data.kurlar.forEach((rate) => track.querySelectorAll(`[data-kod="${rate.kod}"]`).forEach((node) => { node.innerHTML = body(rate); }));
-    } else {
-      const items = data.kurlar.map((rate) => `<span data-kod="${rate.kod}">${body(rate)}</span>`).join("");
-      track.innerHTML = items + items;                 // kesintisiz dönsün diye iki kez
-    }
+    const change = (rate) => ` <span class="${rate >= 0 ? "up" : "down"}">${rate >= 0 ? "+" : "-"}%${num(Math.abs(rate) * 100, 2)}</span>`;
+    $("ticker-track").innerHTML = data.kurlar.map((rate) =>
+      `<span><b>${esc(rate.kod)}</b> ${num(rate.alis, 4)}${rate.degisim === null ? "" : change(rate.degisim)}</span>`).join("");
     const day = new Date(data.tarih).toLocaleDateString("tr-TR", { day: "numeric", month: "long" });
-    $("ticker-label").innerHTML = `<i class="live"></i>` + (data.kaynak === "piyasa" ? `Döviz · piyasa ${esc(data.saat)}` : `Döviz · TCMB ${esc(day)}`);
+    $("ticker-label").textContent = data.kaynak === "piyasa" ? `Döviz kuru, saat ${data.saat}` : `TCMB kuru, ${day}`;
     $("ticker").hidden = false;
-    tickerHasRates = true;
-  } catch (error) { /* kurlar alınamazsa şeritte örnek ürünler kalır */ }
+  } catch (error) { $("ticker").hidden = !$("ticker-track").textContent; }     // yeri baştan ayrılır; kur gelmezse satır kaldırılır
 }
 setInterval(() => { if (document.body.classList.contains("view-home") && !document.hidden) loadRates(); }, 120000);
 
-function renderTicker() {
-  if (tickerHasRates) return;
-  // Kurlar gelmediyse yedek içerik: her örnek üründen ilk üç pazar (iki kez, kesintisiz dönsün diye).
-  const items = SAMPLES.filter((sample) => sample.rows).map((sample) => sample.rows.slice(0, 3).map((row) =>
-    `<a href="/rapor/${sample.hs6}" data-route><b>${esc(sample.name)}</b><i>→</i><b>${esc(nameOf(row))}</b><em>${esc(million(row.imports))}</em>${growthCell(row.G_raw)}</a>`).join("")).join("");
-  $("ticker-track").innerHTML = items + items;
-  $("ticker").hidden = !items;
+// Rapor kesiti: örnek raporun birinci pazarından gerçek bilgiler.
+function fillExtract(row, t0) {
+  const duty = dutyInfo(row), office = row.offices[0], fairs = upcomingFairs(row).slice(0, 2);
+  $("extract").innerHTML = `
+    <div class="extract-head"><b>${esc(nameOf(row))}</b><span>Skor ${num(row.score, 0)}</span><span>${esc(million(row.imports))} ithalat</span><span>Yıllık büyüme ${growthCell(row.G_raw)}</span></div>
+    <section><h3>Talep</h3><p>Yıllara göre ithalat, milyon $</p>${trendChart(row)}</section>
+    <section><h3>Rakipler ve fiyat</h3><p>${t0} yılındaki paylar ve kilo fiyatı</p>
+      <table class="mini"><thead><tr><th>Ülke</th><th>Pay</th><th>$/kg</th></tr></thead><tbody>${suppliersOf(row).slice(0, 5).map((supplier) =>
+        `<tr${supplier.turkiye ? ' class="tr"' : ""}><td>${esc(supplier.name)}</td><td>${esc(pct(supplier.share))}</td><td>${supplier.unit_price ? esc(num(supplier.unit_price, 2)) : ""}</td></tr>`).join("")}</tbody></table></section>
+    <section><h3>Gümrük ve pazara giriş</h3><p>Vergi oranı, müşavirlik ve fuarlar</p>
+      <dl class="mini-list">
+        ${duty ? `<div><dt>Türkiye menşeli ürüne vergi</dt><dd>${esc(duty.applied)}</dd></div><div><dt>Genel vergi oranı</dt><dd>${esc(duty.general)}</dd></div>` : ""}
+        ${office ? `<div><dt>${esc(office.sehir)} Ticaret Müşavirliği</dt><dd><a href="mailto:${esc(office.eposta)}">${esc(office.eposta)}</a></dd></div>` : ""}
+        ${fairs.map((fair) => `<div><dt>${esc(fair.ad)}</dt><dd>${esc(fair.sehir)}, ${esc(fairDates(fair))}</dd></div>`).join("")}
+      </dl></section>`;
+  $("extract").hidden = false;
 }
 
-// Ana sayfadaki rapor kesiti güncel rapordan doldurulur; sayfadaki sabit rakamlar yalnızca veri gelmezse kalır.
-function fillSheet(top, extra) {
-  const bars = [{ name: "Türkiye", share: extra.pay, turkiye: true }]
-    .concat(extra.rakipler.map((rival) => ({ name: countryName(rival.iso2, rival.country), share: rival.share })))
-    .sort((a, b) => b.share - a.share);
-  $("sh-country").textContent = nameOf(top);
-  $("sh-score").textContent = num(top.score, 0);
-  $("sh-size").textContent = million(top.imports);
-  $("sh-growth").innerHTML = growthCell(top.G_raw);
-  $("sh-duty").textContent = extra.vergi === null ? "Veri yok" : "%" + num(extra.vergi, extra.vergi % 1 ? 1 : 0);
-  $("sh-bars").innerHTML = bars.map((bar) => `<div${bar.turkiye ? ' class="tr"' : ""}><span>${esc(bar.name)}</span>
-    <i><b style="width:${Math.min(100, bar.share * 100).toFixed(1)}%"></b></i><span>${esc(pct(bar.share))}</span></div>`).join("");
-  document.querySelector(".sheet").setAttribute("aria-label", `Örnek rapor kesiti: iç fındık, birinci pazar ${nameOf(top)}, skor ${num(top.score, 0)}`);
-}
-
-// Ana sayfadaki örnek raporlar şeridi: her örnek ürünün birinci pazarı ve skoru.
-function renderSamples() {
-  const loaded = SAMPLES.filter((sample) => sample.rows), box = $("samples");
-  // Kartlar yüklendikçe eklenir; eskiler yeniden çizilmez, böylece giriş hareketi baştan oynamaz.
-  loaded.filter((sample) => !box.querySelector(`[data-hs6="${sample.hs6}"]`)).forEach((sample) => {
-    const top = sample.rows[0];
-    box.insertAdjacentHTML("beforeend", `<a class="sample-card" href="/rapor/${sample.hs6}" data-hs6="${sample.hs6}">
-      <small>${esc(sample.name)}</small><b>${num(top.score, 0)}</b>
-      <span class="where">${esc(nameOf(top))}</span>
-      <span class="facts">${esc(million(top.imports))} pazar · ${growthCell(top.G_raw)}</span>
-      <span class="open">Raporu aç</span></a>`);
-    watchMotion(box.lastElementChild);
+// Yöntem tablosu: aynı ülkenin ölçü puanları ve skora katkısı.
+function fillMethod(row, weights) {
+  $("m-country").textContent = `Örnek puan (${nameOf(row)})`;
+  document.querySelectorAll(".method [data-factor]").forEach((line) => {
+    const key = line.dataset.factor;
+    line.querySelector(".m-point").textContent = num(row.z[key] * 100, 0);
+    line.querySelector(".m-add").textContent = num(row.z[key] * weights[key] * 100);
   });
-  $("ornekler").hidden = !loaded.length;
+  $("m-total").textContent = num(row.score);
+}
+
+function stopRotation() {
+  clearInterval(sampleTimer);
+  sampleTimer = null;
 }
 
 function startRotation() {
-  clearInterval(sampleTimer);
+  if (CALM) return;
   sampleTimer = setInterval(() => {
-    if (document.body.classList.contains("view-home") && !$("preview").matches(":hover")) showSample(sampleIndex + 1);
+    if (!document.body.classList.contains("view-home") || document.hidden || $("masa").matches(":hover")) return;
+    let next = (sampleIndex + 1) % SAMPLES.length;
+    while (!SAMPLES[next].rows) next = (next + 1) % SAMPLES.length;
+    showSample(next);
   }, SAMPLE_INTERVAL);
 }
 
 async function loadPreview() {
   if (previewLoaded) return;
   previewLoaded = true;
+  renderTabs();
   loadRates();
-  try {
-    await drawMap();
-  } catch (error) { /* harita çizilemezse liste yine gösterilir */ }
-  // Örnekler sırayla yüklenir; ilki gelir gelmez gösterilir, diğerleri hazır oldukça dönüşe katılır.
-  for (const sample of SAMPLES) {
+  const map = loadWorld().catch(() => null);          // harita çizilemezse tablo yine gösterilir
+  await Promise.all(SAMPLES.map(async (sample, index) => {
     try {
       const response = await fetch("/api/ornek?gtip=" + sample.hs6);
-      if (!response.ok) continue;
-      const payload = await response.json(), rows = payload.rows;
-      if (!rows.length) continue;
-      sample.rows = rows;
-      if (payload.kesit) fillSheet(rows[0], payload.kesit);
-      renderTicker();
-      renderSamples();
-      if (SAMPLES.filter((item) => item.rows).length === 1) { showSample(SAMPLES.indexOf(sample)); startRotation(); }
-      else showSample(sampleIndex);       // noktaları güncelle
+      if (!response.ok) return;
+      const payload = await response.json();
+      if (!payload.rows.length) return;
+      await map;
+      sample.rows = payload.rows;
+      sample.t0 = payload.t0;
+      if (payload.kesit) {
+        fillExtract(payload.kesit.satir, payload.t0);
+        fillMethod(payload.kesit.satir, payload.kesit.agirlik);
+      }
+      if (index === 0) showSample(0);
+      else renderTabs();
     } catch (error) { /* bu örnek atlanır */ }
-  }
+  }));
+  const first = SAMPLES.findIndex((sample) => sample.rows);
+  $("masa").hidden = first < 0;
+  if (first < 0) return;
+  if (sampleIndex < 0) showSample(first);
+  startRotation();
 }
 
-window.addEventListener("resize", () => { if (SAMPLES[sampleIndex].rows) drawArcs(SAMPLES[sampleIndex].rows); });
-
-$("sample-dots").addEventListener("click", (event) => {
-  const dot = event.target.closest("[data-sample]");
-  if (dot) { showSample(Number(dot.dataset.sample)); startRotation(); }
+$("masa").addEventListener("click", (event) => {
+  const tab = event.target.closest("[data-sample]");
+  if (tab) { stopRotation(); return showSample(Number(tab.dataset.sample)); }
+  const place = event.target.closest(".land.listed, tr.row");
+  if (!place) return;
+  stopRotation();
+  wanted = place.dataset.iso;
+  go("/rapor/" + SAMPLES[sampleIndex].hs6);
 });
+// Tablodaki satırın üzerine gelince ülke haritada işaretlenir.
+$("preview-list").addEventListener("mouseover", (event) => {
+  const line = event.target.closest("tr.row");
+  if (line) markMap($("worldmap"), line.dataset.iso);
+});
+$("preview-list").addEventListener("mouseleave", () => markMap($("worldmap"), ""));
 
 /* ---------- İpucu balonu ---------- */
 
@@ -917,51 +885,10 @@ renderAccount();
 route();
 refreshSession();
 
-/* ---------- Görünüm: karanlık ya da aydınlık ---------- */
+/* ---------- Görünüm: aydınlık ya da karanlık ---------- */
 
 $("theme").addEventListener("click", () => {
   const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
   document.documentElement.dataset.theme = next;
   try { localStorage.setItem("fr-tema", next); } catch (error) { /* depolama kapalıysa seçim yalnızca bu sayfada geçerli */ }
-});
-
-/* ---------- Ana sayfa hareketleri: bölümler görünürken belirir, rakamlar sayarak gelir ---------- */
-
-// Hareket yalnızca tarayıcı destekliyorsa ve kullanıcı "hareketi azalt" ayarını açmadıysa çalışır;
-// aksi halde her şey baştan görünür durur.
-const MOTION = "IntersectionObserver" in window && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const REVEALED = ".stats, .home .block > .kicker, .home .block > h2, .split-head, .flow li, .inside > *, .measures li, .faq-wrap > *, .about > *, .closing";
-const COUNTED = ".measures b, .sheet-score b, .sample-card b";
-
-function countUp(node) {
-  const target = Number(node.textContent), started = performance.now(), length = 900;
-  if (!Number.isFinite(target) || !target) return;
-  const tick = (now) => {
-    const progress = Math.min(1, (now - started) / length);
-    node.textContent = Math.round(target * (1 - Math.pow(1 - progress, 3)));     // sona doğru yavaşlar
-    if (progress < 1) requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
-}
-
-const motionWatcher = MOTION ? new IntersectionObserver((entries) => entries.forEach((entry) => {
-  if (!entry.isIntersecting) return;
-  motionWatcher.unobserve(entry.target);
-  entry.target.classList.add("in");
-  (entry.target.matches(COUNTED) ? [entry.target] : entry.target.querySelectorAll(COUNTED)).forEach(countUp);
-}), { threshold: 0.18 }) : null;
-
-function watchMotion(node) {
-  if (!MOTION) return;
-  node.classList.add("reveal");
-  motionWatcher.observe(node);
-}
-
-if (MOTION) document.querySelectorAll(REVEALED).forEach(watchMotion);
-
-/* ---------- Ana sayfa kapanışı ---------- */
-
-$("close-search").addEventListener("click", () => {
-  window.scrollTo({ top: 0, behavior: "smooth" });
-  input.focus({ preventScroll: true });
 });

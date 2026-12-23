@@ -21,7 +21,10 @@ import openpyxl
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 OFFICES_PDF = "https://ticaret.gov.tr/data/6412c89b13b87628d4049302/Ticaret_Musavirliklerimiz_ve_Ataseliklerimiz.pdf"
-FAIRS_XLSX = "https://ticaret.gov.tr/data/68d6439c13b876c2509a564c/2026_bireysel.xlsx"
+# Bakanlık yeni yılın listesini aralık ortasında yayımlar ve yıl içinde genişletir; yıl eklenince betik yeniden çalıştırılır.
+# Sayfa: https://ticaret.gov.tr/ihracat/fuarlar/2026-2027-yillarinda-destek-kapsamina-alinan-yurtdisi-fuarlar
+FAIRS_XLSX = "https://ticaret.gov.tr/data/68d6439c13b876c2509a564c/{year}_bireysel.xlsx"
+FAIR_YEARS = (2026, 2027)
 
 # Listelerde resmi addan farklı yazılan ülkeler.
 ALIASES = {
@@ -96,7 +99,7 @@ def offices(codes, unmatched):
 def end_date(start, raw):
     """Bitiş tarihini düzeltir: listedeki metin biçimli ya da yılı hatalı tarihler başlangıç yılına göre okunur."""
     text = str(raw or "").strip()
-    if re.fullmatch(r"\d{4}-\d{2}-\d{2}.*", text) and text[:10] >= start:
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}.*", text) and text[:10] >= start and int(text[:4]) - int(start[:4] if start[:4].isdigit() else 0) <= (start[5:7] == "12"):
         return text[:10]
     found = re.match(r"(\d{4})-(\d{2})-(\d{2})", text)
     day, month = (found.group(3), found.group(2)) if found else (None, None)
@@ -110,11 +113,16 @@ def end_date(start, raw):
 
 def fairs(codes, unmatched):
     result = {}
-    sheet = openpyxl.load_workbook(io.BytesIO(fetch(FAIRS_XLSX)), read_only=True).worksheets[0]
-    for row in list(sheet.iter_rows(values_only=True))[1:]:
-        _, name, start, end, subject, city, country = row[:7]
-        if not (name and start and country):
+    rows = []
+    for year in FAIR_YEARS:
+        sheet = openpyxl.load_workbook(io.BytesIO(fetch(FAIRS_XLSX.format(year=year))), read_only=True).worksheets[0]
+        rows += sheet.iter_rows(values_only=True)
+    for row in rows:
+        number, name, start, end, subject, city, country = row[:7]
+        if not (str(number).isdigit() and name and start and country):      # başlık ve not satırları sıra numarası taşımaz
             continue
+        written = re.fullmatch(r"(\d{2})\.(\d{2})\.(\d{4})", str(start).strip())
+        start = "-".join(written.groups()[::-1]) if written else start
         iso2 = codes.get(fold(country))
         if not iso2:
             if fold(country) not in SKIPPED:

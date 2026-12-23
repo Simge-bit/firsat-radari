@@ -198,7 +198,12 @@ class Site(unittest.TestCase):
     def test_acik_ornegin_kesiti_gelir(self):
         import urllib.request
         get = lambda code: json.loads(urllib.request.urlopen(f"http://127.0.0.1:{self.site.server_port}/api/ornek?gtip={code}").read())
-        self.assertEqual(set(get("080222")["kesit"]), {"pay", "vergi", "rakipler"})
+        found = get("080222")
+        self.assertEqual(set(found["kesit"]), {"satir", "agirlik"})
+        self.assertGreater(len(found["rows"]), 30)
+        # Ana sayfadaki hesap tablosu: ölçü puanı x ağırlık toplamı, gösterilen skoru vermeli.
+        row, weights = found["kesit"]["satir"], found["kesit"]["agirlik"]
+        self.assertAlmostEqual(100 * sum(weights[key] * row["z"][key] for key in weights), row["score"], places=6)
         self.assertNotIn("kesit", get("570242"))
 
     def test_her_sayfa_acilir(self):
